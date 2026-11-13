@@ -218,24 +218,63 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
     ctx.font = 'bold 13px monospace';
     ctx.fillText('✓ GPS & VISUAL PROOF VERIFIED', 50, 215);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
     setCapturedPhoto(dataUrl);
     showToast('Photo proof captured with GPS watermark.', 'info');
   };
 
+  // AUTO-COMPRESS AND WATERMARK REAL CAMERA UPLOADS
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setCapturedPhoto(event.target.result);
-        showToast('Photo uploaded from device.', 'info');
+    if (!file) return;
+
+    showToast('Compressing photo for instant upload...', 'info');
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_WIDTH = 640;
+        const MAX_HEIGHT = 640;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height *= MAX_WIDTH / width;
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width *= MAX_HEIGHT / height;
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Watermark stamp at bottom
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+        ctx.fillRect(0, height - 34, width, 34);
+        ctx.fillStyle = '#10b981';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`✓ ${currentDriver.name} • ${currentTime}`, 12, height - 12);
+
+        // Export lightweight 30-40KB JPEG
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+        setCapturedPhoto(compressedDataUrl);
+        showToast('Photo ready for verification.', 'info');
       };
-      reader.readAsDataURL(file);
-    }
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
   };
 
-  // SUBMIT CHECK-IN PHOTO (UPLOADS TO STORAGE + FIRESTORE)
+  // SUBMIT CHECK-IN PHOTO (INSTANT FIRESTORE SYNC WITH STORAGE ATTEMPT)
   const submitAirportCheckin = async () => {
     if (!photoModalJobId || !capturedPhoto) return;
     setIsUploadingPhoto(true);
@@ -243,16 +282,29 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
     try {
       let finalPhotoUrl = capturedPhoto;
 
-      // Upload to Firebase Cloud Storage if possible
+      // Try uploading to Firebase Storage with a strict 2-second timeout.
+      // If Storage is not enabled or CORS blocks, it falls back to saving directly in Firestore!
       try {
-        const storageRef = ref(storage, `checkins/${photoModalJobId}_${Date.now()}.jpg`);
-        await uploadString(storageRef, capturedPhoto, 'data_url');
-        finalPhotoUrl = await getDownloadURL(storageRef);
+        const uploadPromise = new Promise(async (resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("Storage timeout")), 2000);
+          try {
+            const storageRef = ref(storage, `checkins/${photoModalJobId}_${Date.now()}.jpg`);
+            await uploadString(storageRef, capturedPhoto, 'data_url');
+            const downloadUrl = await getDownloadURL(storageRef);
+            clearTimeout(timeout);
+            resolve(downloadUrl);
+          } catch (err) {
+            clearTimeout(timeout);
+            reject(err);
+          }
+        });
+
+        finalPhotoUrl = await uploadPromise;
       } catch (storageErr) {
-        console.warn("Storage upload skipped, saved inline:", storageErr);
+        console.warn("Storage upload bypassed (using direct database sync):", storageErr);
       }
 
-      // Update Firestore document with proof
+      // Save to Cloud Firestore document
       const jobRef = doc(db, "bookings", photoModalJobId);
       await updateDoc(jobRef, {
         status: 'arrived',
@@ -260,11 +312,12 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
         checkinTime: currentTime,
         checkinDriver: currentDriver.name,
         checkinLatitude: -7.3797,
-        checkinLongitude: 112.7876
+        checkinLongitude: 112.7876,
+        arrivedAt: Date.now()
       });
 
       setPhotoModalJobId(null);
-      showToast('Airport check-in verified & sent to dispatch!', 'success');
+      showToast('Airport check-in verified & transmitted!', 'success');
     } catch (err) {
       showToast('Check-in error: ' + err.message, 'info');
     } finally {
@@ -800,7 +853,7 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
                   {isUploadingPhoto ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Transmitting to Cloud...</span>
+                      <span>Transmitting Check-In to Dispatch...</span>
                     </>
                   ) : (
                     <>
