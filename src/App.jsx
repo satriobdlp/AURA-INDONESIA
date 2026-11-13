@@ -17,10 +17,33 @@ import {
   Users, 
   Briefcase, 
   Wifi, 
-  WifiOff 
+  WifiOff,
+  RefreshCw,
+  UserCheck,
+  ChevronDown
 } from 'lucide-react';
+import { 
+  collection, 
+  onSnapshot, 
+  doc, 
+  setDoc, 
+  updateDoc, 
+  runTransaction, 
+  query, 
+  orderBy,
+  getDocs
+} from "firebase/firestore";
+import { ref, uploadString, getDownloadURL } from "firebase/storage";
+import { db, storage } from "./firebase";
 
-// INITIAL SAMPLE DATA FOR AIRPORT RIDES
+// DRIVER ROSTER (FOR ROLE ATTRIBUTION)
+const DRIVER_ROSTER = [
+  { id: 'DRV-01', name: 'Pak Budi Santoso', phone: '+62 812-3456-7890', vehicleType: 'Innova Reborn (7-Seater)', licensePlate: 'L 1234 AB' },
+  { id: 'DRV-02', name: 'Pak Agus Prasetyo', phone: '+62 811-9876-5432', vehicleType: 'HiAce Executive (11-Seater)', licensePlate: 'L 5678 CD' },
+  { id: 'DRV-03', name: 'Pak Wayan Made', phone: '+62 813-2211-4455', vehicleType: 'Avanza Veloz (5-Seater)', licensePlate: 'DK 9012 EF' }
+];
+
+// INITIAL SAMPLE SEED DATA FOR FIRST BOOTSTRAP
 const INITIAL_JOBS = [
   {
     id: 'JOB-981',
@@ -38,8 +61,9 @@ const INITIAL_JOBS = [
     distance: '19 km',
     estDuration: '35 mins',
     category: 'Juanda SUB',
-    status: 'available', // available | accepted | arrived | in_transit | completed
-    notes: 'Guest requested driver with nameboard "Aura Tour - Hendra".'
+    status: 'available',
+    notes: 'Guest requested driver with nameboard "Aura Tour - Hendra".',
+    createdAt: Date.now()
   },
   {
     id: 'JOB-982',
@@ -58,43 +82,34 @@ const INITIAL_JOBS = [
     estDuration: '25 mins',
     category: 'Ngurah Rai DPS',
     status: 'available',
-    notes: 'VIP guest. Prepare cold mineral water bottles.'
-  },
-  {
-    id: 'JOB-983',
-    passengerName: 'Dr. Aris Setiawan',
-    phone: '+62 813-2211-4455',
-    pickupLocation: 'Surabaya Gubeng Train Station',
-    dropoffLocation: 'Juanda Airport - Terminal 2 Departures',
-    time: '17:15 WIB',
-    flightNumber: 'SQ-931 (Departure)',
-    flightStatus: 'Departure 19:30 WIB',
-    vehicleType: 'Camry Premium Sedan',
-    passengersCount: 1,
-    luggageCount: 2,
-    payout: 280000,
-    distance: '21 km',
-    estDuration: '40 mins',
-    category: 'Juanda SUB',
-    status: 'available',
-    notes: 'Needs quick transport for international departure.'
+    notes: 'VIP guest. Prepare cold mineral water bottles.',
+    createdAt: Date.now() - 3600000
   }
 ];
 
 export default function App() {
   // STATE MANAGEMENT
-  const [jobs, setJobs] = useState(INITIAL_JOBS);
+  const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [isOnline, setIsOnline] = useState(true);
   const [activeTab, setActiveTab] = useState('available'); // 'available' | 'rides'
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
   const [currentTime, setCurrentTime] = useState('');
+
+  // ACTIVE DRIVER IDENTITY STATE
+  const [currentDriver, setCurrentDriver] = useState(() => {
+    const saved = localStorage.getItem('aura_driver_id');
+    return DRIVER_ROSTER.find(d => d.id === saved) || DRIVER_ROSTER[0];
+  });
+  const [isDriverSelectorOpen, setIsDriverSelectorOpen] = useState(false);
   
   // MODALS STATE
   const [photoModalJobId, setPhotoModalJobId] = useState(null);
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   // NEW DISPATCH FORM STATE
   const [newJobForm, setNewJobForm] = useState({
@@ -135,12 +150,58 @@ export default function App() {
     }).format(amount);
   };
 
+  // SAVE DRIVER SELECTION
+  const handleSelectDriver = (driver) => {
+    setCurrentDriver(driver);
+    localStorage.setItem('aura_driver_id', driver.id);
+    setIsDriverSelectorOpen(false);
+    showToast(`Switched active profile to ${driver.name}`, 'info');
+  };
+
+  // 1. FIRESTORE REAL-TIME SYNC
+  useEffect(() => {
+    const bookingsCol = collection(db, "bookings");
+    const q = query(bookingsCol);
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      if (snapshot.empty) {
+        // Automatically seed demo data if database is fresh and empty
+        INITIAL_JOBS.forEach(async (job) => {
+          await setDoc(doc(db, "bookings", job.id), job);
+        });
+      } else {
+        const fetchedJobs = snapshot.docs.map(doc => ({
+          ...doc.data(),
+          id: doc.id
+        }));
+        // Sort newest first
+        fetchedJobs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setJobs(fetchedJobs);
+      }
+      setLoading(false);
+    }, (error) => {
+      console.error("Firestore error:", error);
+      showToast("Error connecting to Firebase: " + error.message, "info");
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
   // METRICS DERIVED DATA
   const availableCount = useMemo(() => jobs.filter(j => j.status === 'available').length, [jobs]);
-  const activeCount = useMemo(() => jobs.filter(j => ['accepted', 'arrived', 'in_transit'].includes(j.status)).length, [jobs]);
+  const activeCount = useMemo(() => {
+    return jobs.filter(j => 
+      ['accepted', 'arrived', 'in_transit'].includes(j.status) && 
+      (j.assignedDriverId === currentDriver.id || !j.assignedDriverId)
+    ).length;
+  }, [jobs, currentDriver]);
+
   const todayEarnings = useMemo(() => {
-    return jobs.filter(j => j.status === 'completed').reduce((sum, j) => sum + j.payout, 0);
-  }, [jobs]);
+    return jobs
+      .filter(j => j.status === 'completed' && j.assignedDriverId === currentDriver.id)
+      .reduce((sum, j) => sum + (j.payout || 0), 0);
+  }, [jobs, currentDriver]);
 
   // FILTERED AVAILABLE JOBS
   const filteredAvailableJobs = useMemo(() => {
@@ -149,49 +210,84 @@ export default function App() {
       const matchesCategory = selectedCategory === 'All' || job.category === selectedCategory;
       const q = searchQuery.toLowerCase();
       const matchesQuery = 
-        job.passengerName.toLowerCase().includes(q) ||
-        job.pickupLocation.toLowerCase().includes(q) ||
-        job.dropoffLocation.toLowerCase().includes(q) ||
-        job.flightNumber.toLowerCase().includes(q) ||
+        (job.passengerName || '').toLowerCase().includes(q) ||
+        (job.pickupLocation || '').toLowerCase().includes(q) ||
+        (job.dropoffLocation || '').toLowerCase().includes(q) ||
+        (job.flightNumber || '').toLowerCase().includes(q) ||
         job.id.toLowerCase().includes(q);
       return matchesCategory && matchesQuery;
     });
   }, [jobs, selectedCategory, searchQuery]);
 
-  // ACTIVE RIDES LIST
+  // ACTIVE RIDES LIST (Filtered for current driver)
   const activeJobs = useMemo(() => {
-    return jobs.filter(j => ['accepted', 'arrived', 'in_transit'].includes(j.status));
-  }, [jobs]);
+    return jobs.filter(j => 
+      ['accepted', 'arrived', 'in_transit'].includes(j.status) &&
+      (j.assignedDriverId === currentDriver.id || !j.assignedDriverId)
+    );
+  }, [jobs, currentDriver]);
 
   // ACTION HANDLERS
   const toggleOnline = () => {
     const nextState = !isOnline;
     setIsOnline(nextState);
     showToast(
-      nextState ? 'You are now Online and available for dispatch' : 'You are now Offline',
+      nextState ? `${currentDriver.name} is now Online` : 'You are now Offline',
       nextState ? 'success' : 'info'
     );
   };
 
-  const handleTakeJob = (jobId) => {
-    setJobs(prev => prev.map(job => job.id === jobId ? { ...job, status: 'accepted' } : job));
-    showToast(`Job ${jobId} claimed! Moved to My Rides.`, 'success');
-    setActiveTab('rides');
+  // 2. ATOMIC JOB CLAIM VIA FIRESTORE TRANSACTION (FIRST-TO-CLAIM WINS)
+  const handleTakeJob = async (jobId) => {
+    try {
+      const jobRef = doc(db, "bookings", jobId);
+
+      await runTransaction(db, async (transaction) => {
+        const jobDoc = await transaction.get(jobRef);
+        if (!jobDoc.exists()) {
+          throw new Error("Job no longer exists!");
+        }
+
+        const data = jobDoc.data();
+        if (data.status !== 'available') {
+          throw new Error(`Job was just claimed by another driver!`);
+        }
+
+        // Atomic assignment to current driver
+        transaction.update(jobRef, {
+          status: 'accepted',
+          assignedDriverId: currentDriver.id,
+          assignedDriverName: currentDriver.name,
+          assignedDriverPhone: currentDriver.phone,
+          assignedVehicle: `${currentDriver.vehicleType} (${currentDriver.licensePlate})`,
+          claimedAt: Date.now()
+        });
+      });
+
+      showToast(`Job ${jobId} successfully claimed by ${currentDriver.name}!`, 'success');
+      setActiveTab('rides');
+    } catch (err) {
+      showToast(err.message, 'info');
+    }
   };
 
-  const handleAdvanceStatus = (jobId, nextStatus) => {
-    setJobs(prev => prev.map(job => {
-      if (job.id === jobId) {
-        return { ...job, status: nextStatus };
-      }
-      return job;
-    }));
+  // 3. ADVANCE WORKFLOW STATUS IN FIRESTORE
+  const handleAdvanceStatus = async (jobId, nextStatus) => {
+    try {
+      const jobRef = doc(db, "bookings", jobId);
+      await updateDoc(jobRef, {
+        status: nextStatus,
+        updatedAt: Date.now()
+      });
 
-    if (nextStatus === 'in_transit') {
-      showToast('Passengers onboard! Ride is now in transit.', 'info');
-    } else if (nextStatus === 'completed') {
-      const job = jobs.find(j => j.id === jobId);
-      showToast(`Ride completed! ${formatIDR(job?.payout || 0)} added to Today's Pay.`, 'success');
+      if (nextStatus === 'in_transit') {
+        showToast('Passengers onboard! Ride is now in transit.', 'info');
+      } else if (nextStatus === 'completed') {
+        const job = jobs.find(j => j.id === jobId);
+        showToast(`Ride completed! ${formatIDR(job?.payout || 0)} added to Today's Pay.`, 'success');
+      }
+    } catch (err) {
+      showToast("Update failed: " + err.message, 'info');
     }
   };
 
@@ -219,24 +315,25 @@ export default function App() {
     ctx.fillRect(30, 30, 340, 140);
     
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('AIRPORT TERMINAL CHECK-IN PROOF', 50, 65);
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('AIRPORT CHECK-IN VERIFICATION', 45, 62);
 
     ctx.fillStyle = '#a5b4fc';
-    ctx.font = '13px monospace';
-    ctx.fillText('GPS LOGGED: JUANDA T1 ARRIVALS', 50, 95);
-    ctx.fillText(`VERIFIED AT: ${currentTime}`, 50, 120);
+    ctx.font = '12px monospace';
+    ctx.fillText(`DRIVER: ${currentDriver.name}`, 45, 90);
+    ctx.fillText('GPS: JUANDA T1 ARRIVALS (-7.3797, 112.7876)', 45, 112);
+    ctx.fillText(`TIMESTAMP: ${currentTime}`, 45, 134);
 
     // Watermark tag
     ctx.fillStyle = '#10b981';
     ctx.fillRect(30, 190, 340, 40);
     ctx.fillStyle = '#064e3b';
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('✓ DRIVER LOCATION & TIMESTAMP VERIFIED', 45, 215);
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('✓ GPS & VISUAL PROOF VERIFIED', 50, 215);
 
-    const dataUrl = canvas.toDataURL('image/jpeg');
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     setCapturedPhoto(dataUrl);
-    showToast('Photo proof captured with GPS watermark stamp.', 'info');
+    showToast('Photo proof captured with GPS watermark.', 'info');
   };
 
   const handleFileUpload = (e) => {
@@ -251,33 +348,54 @@ export default function App() {
     }
   };
 
-  const submitAirportCheckin = () => {
+  // 4. SUBMIT CHECK-IN PHOTO (UPLOADS TO STORAGE + FIRESTORE)
+  const submitAirportCheckin = async () => {
     if (!photoModalJobId || !capturedPhoto) return;
-    setJobs(prev => prev.map(j => {
-      if (j.id === photoModalJobId) {
-        return {
-          ...j,
-          status: 'arrived',
-          checkinPhoto: capturedPhoto,
-          checkinTime: currentTime
-        };
+    setIsUploadingPhoto(true);
+
+    try {
+      let finalPhotoUrl = capturedPhoto;
+
+      // Try uploading to Firebase Cloud Storage
+      try {
+        const storageRef = ref(storage, `checkins/${photoModalJobId}_${Date.now()}.jpg`);
+        await uploadString(storageRef, capturedPhoto, 'data_url');
+        finalPhotoUrl = await getDownloadURL(storageRef);
+      } catch (storageErr) {
+        console.warn("Storage bucket upload skipped, saving inline:", storageErr);
       }
-      return j;
-    }));
-    setPhotoModalJobId(null);
-    showToast('Airport check-in & photo proof transmitted to dispatch!', 'success');
+
+      // Update Firestore document with proof
+      const jobRef = doc(db, "bookings", photoModalJobId);
+      await updateDoc(jobRef, {
+        status: 'arrived',
+        checkinPhoto: finalPhotoUrl,
+        checkinTime: currentTime,
+        checkinDriver: currentDriver.name,
+        checkinLatitude: -7.3797,
+        checkinLongitude: 112.7876
+      });
+
+      setPhotoModalJobId(null);
+      showToast('Airport check-in & photo proof transmitted to Firebase!', 'success');
+    } catch (err) {
+      showToast('Check-in error: ' + err.message, 'info');
+    } finally {
+      setIsUploadingPhoto(false);
+    }
   };
 
-  // DISPATCH FORM CREATION
-  const handleCreateDispatch = (e) => {
+  // 5. DISPATCH NEW JOB TO FIRESTORE
+  const handleCreateDispatch = async (e) => {
     e.preventDefault();
     if (!newJobForm.passengerName || !newJobForm.pickupLocation || !newJobForm.dropoffLocation) {
       showToast('Please complete required form fields', 'info');
       return;
     }
 
+    const newId = `JOB-${Math.floor(900 + Math.random() * 99)}`;
     const createdJob = {
-      id: `JOB-${Math.floor(900 + Math.random() * 99)}`,
+      id: newId,
       passengerName: newJobForm.passengerName,
       phone: '+62 812-9988-7766',
       pickupLocation: newJobForm.pickupLocation,
@@ -293,21 +411,26 @@ export default function App() {
       estDuration: '30 mins',
       category: newJobForm.category,
       status: 'available',
-      notes: 'Posted via Dispatch Web Console.'
+      notes: 'Broadcasted live via Cloud Firestore.',
+      createdAt: Date.now()
     };
 
-    setJobs(prev => [createdJob, ...prev]);
-    setIsDispatchModalOpen(false);
-    setNewJobForm({
-      category: 'Juanda SUB',
-      passengerName: '',
-      flightNumber: '',
-      payout: 350000,
-      pickupLocation: '',
-      dropoffLocation: ''
-    });
-    showToast(`New ride ${createdJob.id} broadcasted to feed!`, 'success');
-    setActiveTab('available');
+    try {
+      await setDoc(doc(db, "bookings", newId), createdJob);
+      setIsDispatchModalOpen(false);
+      setNewJobForm({
+        category: 'Juanda SUB',
+        passengerName: '',
+        flightNumber: '',
+        payout: 350000,
+        pickupLocation: '',
+        dropoffLocation: ''
+      });
+      showToast(`New ride ${newId} broadcasted to all drivers!`, 'success');
+      setActiveTab('available');
+    } catch (err) {
+      showToast('Dispatch failed: ' + err.message, 'info');
+    }
   };
 
   return (
@@ -316,7 +439,7 @@ export default function App() {
       <div className="w-full max-w-md bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden">
 
         {/* 1. TOP HEADER */}
-        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3.5 flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center shadow-lg shadow-indigo-600/30">
               <Car className="w-5 h-5 text-white" />
@@ -324,14 +447,20 @@ export default function App() {
             <div>
               <div className="flex items-center space-x-1.5">
                 <h1 className="font-extrabold text-base tracking-tight text-white">TransPort Hub</h1>
-                <span className="px-1.5 py-0.5 text-[10px] uppercase font-bold bg-indigo-500/20 text-indigo-400 rounded border border-indigo-500/30">
-                  DRIVER
+                <span className="px-1.5 py-0.5 text-[9px] uppercase font-bold bg-indigo-500/20 text-indigo-400 rounded border border-indigo-500/30">
+                  LIVE CLOUD
                 </span>
               </div>
-              <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-500'}`}></span>
-                <span className="font-medium text-[11px]">{isOnline ? 'Online & Available' : 'Offline / Off Duty'}</span>
-              </p>
+
+              {/* Driver Switcher Pill */}
+              <button
+                onClick={() => setIsDriverSelectorOpen(!isDriverSelectorOpen)}
+                className="text-xs text-indigo-300 hover:text-indigo-200 flex items-center gap-1 mt-0.5 font-medium bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-700/60"
+              >
+                <UserCheck className="w-3 h-3 text-emerald-400" />
+                <span className="truncate max-w-[120px]">{currentDriver.name}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
             </div>
           </div>
 
@@ -345,22 +474,55 @@ export default function App() {
               }`}
             >
               {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-              <span>{isOnline ? 'Online' : 'Go Online'}</span>
+              <span>{isOnline ? 'Online' : 'Offline'}</span>
             </button>
             <button
               onClick={() => setIsDispatchModalOpen(true)}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition"
-              title="Broadcast Mock Job"
+              title="Broadcast Live Job"
             >
               <Plus className="w-4 h-4" />
             </button>
           </div>
         </header>
 
+        {/* DRIVER SELECTOR MODAL / DROPDOWN */}
+        {isDriverSelectorOpen && (
+          <div className="bg-slate-850 border-b border-indigo-500/40 p-3 space-y-2 bg-slate-900 shadow-xl z-20">
+            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex justify-between items-center">
+              <span>Switch Active Driver Identity</span>
+              <button onClick={() => setIsDriverSelectorOpen(false)} className="text-slate-500 hover:text-white">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {DRIVER_ROSTER.map(driver => (
+                <button
+                  key={driver.id}
+                  onClick={() => handleSelectDriver(driver)}
+                  className={`w-full text-left p-2 rounded-xl text-xs flex items-center justify-between border transition ${
+                    currentDriver.id === driver.id 
+                      ? 'bg-indigo-600/20 text-white border-indigo-500' 
+                      : 'bg-slate-800/50 text-slate-300 border-slate-700/50 hover:bg-slate-800'
+                  }`}
+                >
+                  <div>
+                    <div className="font-bold">{driver.name}</div>
+                    <div className="text-[10px] text-slate-400">{driver.vehicleType} • {driver.licensePlate}</div>
+                  </div>
+                  {currentDriver.id === driver.id && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* TOAST NOTIFICATIONS */}
         {toast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-sm pointer-events-none">
-            <div className={`flex items-center space-x-2.5 px-4 py-3 rounded-xl shadow-2xl border text-xs backdrop-blur-md transition-all duration-300 transform translate-y-0 opacity-100 ${
+            <div className={`flex items-center space-x-2.5 px-4 py-3 rounded-xl shadow-2xl border text-xs backdrop-blur-md transition-all duration-300 ${
               toast.type === 'success'
                 ? 'bg-emerald-950/90 text-emerald-200 border-emerald-800/80'
                 : 'bg-indigo-950/90 text-indigo-200 border-indigo-800/80'
@@ -382,7 +544,7 @@ export default function App() {
             <div className="text-xl font-extrabold text-indigo-300 mt-0.5">{activeCount}</div>
           </div>
           <div className="bg-slate-800/40 p-2.5 rounded-xl border border-slate-800/80 hover:border-emerald-500/30 transition">
-            <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">TODAY'S PAY</div>
+            <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">MY PAY TODAY</div>
             <div className="text-base font-extrabold text-emerald-400 mt-0.5 tracking-tight truncate">
               {formatIDR(todayEarnings)}
             </div>
@@ -392,13 +554,21 @@ export default function App() {
         {/* MAIN BODY CONTAINER */}
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-28 space-y-4">
 
+          {/* LOADING STATE */}
+          {loading && (
+            <div className="text-center py-16 space-y-3">
+              <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin mx-auto" />
+              <p className="text-xs text-slate-400">Syncing with Cloud Firestore...</p>
+            </div>
+          )}
+
           {/* TAB 1: AVAILABLE JOBS FEED */}
-          {activeTab === 'available' && (
+          {!loading && activeTab === 'available' && (
             <section className="space-y-4 animate-fadeIn">
               <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-lg font-bold text-white tracking-tight">Available Jobs</h2>
-                  <p className="text-xs text-slate-400">Claim airport transfers posted by dispatch</p>
+                  <p className="text-xs text-slate-400">Live feed from dispatch</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-slate-800 text-slate-300 rounded-full border border-slate-700">
                   {filteredAvailableJobs.length} Rides
@@ -461,8 +631,8 @@ export default function App() {
                   {filteredAvailableJobs.length === 0 ? (
                     <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800">
                       <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                      <h3 className="text-sm font-bold text-slate-300">No available jobs</h3>
-                      <p className="text-xs text-slate-500 mt-1">There are no pending jobs matching your filters.</p>
+                      <h3 className="text-sm font-bold text-slate-300">No available jobs right now</h3>
+                      <p className="text-xs text-slate-500 mt-1">Tap the "+" button in header to broadcast a new ride.</p>
                     </div>
                   ) : (
                     filteredAvailableJobs.map((job) => (
@@ -555,12 +725,12 @@ export default function App() {
           )}
 
           {/* TAB 2: MY RIDES (ACTIVE WORKFLOW) */}
-          {activeTab === 'rides' && (
+          {!loading && activeTab === 'rides' && (
             <section className="space-y-4 animate-fadeIn">
               <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-lg font-bold text-white tracking-tight">My Assigned Rides</h2>
-                  <p className="text-xs text-slate-400">Update check-in status and guest drop-offs</p>
+                  <p className="text-xs text-slate-400">Active rides for {currentDriver.name}</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-500/20 text-indigo-300 rounded-full border border-indigo-500/30">
                   {activeJobs.length} Active
@@ -629,11 +799,11 @@ export default function App() {
                               <div className="text-xs font-bold text-emerald-300 flex items-center gap-1">
                                 <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Airport Check-in Logged
                               </div>
-                              <div className="text-[10px] font-mono text-slate-400">Timestamp: {job.checkinTime}</div>
+                              <div className="text-[10px] font-mono text-slate-400">By {job.checkinDriver || currentDriver.name} • {job.checkinTime}</div>
                             </div>
                           </div>
                           <span className="text-[9px] bg-emerald-900/60 text-emerald-300 px-2 py-1 rounded font-mono">
-                            GPS Verified
+                            Cloud Verified
                           </span>
                         </div>
                       )}
@@ -759,7 +929,7 @@ export default function App() {
             <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
               <div className="flex justify-between items-center border-b border-slate-800 pb-3">
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Step 1 Verification</div>
+                  <div className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Airport Verification</div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Camera className="w-4 h-4 text-indigo-400" /> Check-In Photo Proof
                   </h3>
@@ -773,7 +943,7 @@ export default function App() {
               </div>
 
               <p className="text-xs text-slate-300">
-                Snap a photo of the airport arrival hall, flight info board, or driver nameboard to log location check-in.
+                Logged as <span className="font-bold text-indigo-400">{currentDriver.name}</span>. Snap arrival hall or guest nameboard to log check-in.
               </p>
 
               {/* Viewfinder display frame */}
@@ -802,17 +972,18 @@ export default function App() {
                     <MapPin className="w-3 h-3 text-rose-400" />
                     <span>Juanda Airport Terminal 1 (-7.3797, 112.7876)</span>
                   </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Accurate to 4 meters • Verification Timestamp Logged</div>
+                  <div className="text-[9px] text-slate-400 mt-0.5">Accurate to 4 meters • Driver: {currentDriver.name}</div>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <button
                   onClick={simulateCapture}
+                  disabled={isUploadingPhoto}
                   className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>{capturedPhoto ? 'Retake Simulation Photo' : 'Take Simulated Photo Proof'}</span>
+                  <span>{capturedPhoto ? 'Retake Photo Simulation' : 'Take Simulated Photo Proof'}</span>
                 </button>
 
                 <label className="block text-center cursor-pointer py-1">
@@ -822,15 +993,24 @@ export default function App() {
 
                 <button
                   onClick={submitAirportCheckin}
-                  disabled={!capturedPhoto}
+                  disabled={!capturedPhoto || isUploadingPhoto}
                   className={`w-full py-3 font-bold text-xs rounded-xl border transition flex items-center justify-center gap-2 ${
-                    capturedPhoto
+                    capturedPhoto && !isUploadingPhoto
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-600/30'
                       : 'bg-emerald-600/30 text-emerald-300/40 border-emerald-500/20 cursor-not-allowed'
                   }`}
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Confirm & Send Check-In to Dispatch</span>
+                  {isUploadingPhoto ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Transmitting to Cloud Firestore...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Confirm & Upload Check-In to Cloud</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -846,7 +1026,7 @@ export default function App() {
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Plus className="w-4 h-4 text-indigo-400" /> Dispatch New Transport Job
                   </h3>
-                  <p className="text-xs text-slate-400">Simulate dispatcher broadcasting a ride</p>
+                  <p className="text-xs text-slate-400">Broadcasts instantly to all drivers via Firebase</p>
                 </div>
                 <button
                   onClick={() => setIsDispatchModalOpen(false)}
@@ -933,7 +1113,7 @@ export default function App() {
                   type="submit"
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/30 transition mt-2"
                 >
-                  Broadcast to Available Jobs Feed
+                  Broadcast Live to Cloud Firestore
                 </button>
               </form>
             </div>
