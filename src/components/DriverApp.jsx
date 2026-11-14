@@ -25,7 +25,8 @@ import {
   KeyRound,
   Wallet,
   DollarSign,
-  AlertCircle
+  AlertCircle,
+  Menu
 } from 'lucide-react';
 import { 
   doc, 
@@ -77,6 +78,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
   // STATE MANAGEMENT
   const [isOnline, setIsOnline] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('available'); // 'available' | 'rides' | 'history'
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -566,19 +568,19 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
       <div className="w-full max-w-md md:max-w-3xl lg:max-w-5xl bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden transition-all duration-300">
 
         {/* 1. TOP HEADER */}
-        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center space-x-2.5 min-w-0">
+        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0">
             <img 
               src="/aura-logo.png" 
               alt="Aura Logo" 
-              className="h-8 sm:h-9 w-auto max-w-[95px] sm:max-w-[115px] object-contain shrink-0" 
+              className="h-8 sm:h-9 w-auto max-w-[80px] sm:max-w-[115px] object-contain shrink-0" 
             />
-            <div className="min-w-0 border-l border-slate-700/80 pl-2.5">
-              <h1 className="font-extrabold text-sm tracking-tight text-white truncate">{currentDriver.name}</h1>
+            <div className="min-w-0 border-l border-slate-700/80 pl-2 sm:pl-2.5">
+              <h1 className="font-extrabold text-xs sm:text-sm tracking-tight text-white truncate">{currentDriver.name}</h1>
               <p className="text-[10px] text-slate-400 font-medium truncate flex items-center gap-1">
-                <span>{currentDriver.vehicleType}</span>
+                <span className="truncate max-w-[110px] sm:max-w-none">{currentDriver.vehicleType}</span>
                 <span className="text-slate-500">•</span>
-                <span className="font-bold text-indigo-400">{driverCapacity} Kursi</span>
+                <span className="font-bold text-indigo-400 shrink-0">{driverCapacity} Kursi</span>
               </p>
             </div>
           </div>
@@ -587,46 +589,211 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
             {/* ONLINE / OFFLINE TOGGLE */}
             <button
               onClick={toggleOnline}
-              className={`px-2 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
+              className={`px-2 sm:px-2.5 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
                 isOnline
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
+              title={isOnline ? 'Status: Aktif (Klik untuk Nonaktif)' : 'Status: Nonaktif (Klik untuk Aktif)'}
             >
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
               <span>{isOnline ? 'Aktif' : 'Nonaktif'}</span>
             </button>
 
-            {/* GANTI PIN BUTTON */}
+            {/* DESKTOP-ONLY QUICK ACTIONS (Hidden on mobile) */}
+            <div className="hidden md:flex items-center space-x-1.5">
+              {/* GANTI PIN BUTTON */}
+              <button
+                type="button"
+                onClick={handleOpenPinModal}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
+                title="Ganti PIN Driver"
+              >
+                <KeyRound className="w-4 h-4 text-indigo-400" />
+              </button>
+
+              {/* THEME TOGGLE BUTTON */}
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
+                title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
+              >
+                {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+              </button>
+
+              {/* LOGOUT */}
+              <button
+                onClick={onLogout}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
+                title="Keluar Akun"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* MOBILE HAMBURGER BUTTON (Visible only on mobile) */}
             <button
               type="button"
-              onClick={handleOpenPinModal}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
-              title="Ganti PIN Driver"
+              onClick={() => setIsSidebarOpen(true)}
+              className="md:hidden p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition active:scale-95"
+              aria-label="Buka Menu Driver"
+              title="Menu Driver"
             >
-              <KeyRound className="w-4 h-4 text-indigo-400" />
-            </button>
-
-            {/* THEME TOGGLE BUTTON */}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
-              title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
-            >
-              {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
-            </button>
-
-            {/* LOGOUT */}
-            <button
-              onClick={onLogout}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
-              title="Keluar Akun"
-            >
-              <LogOut className="w-4 h-4" />
+              <Menu className="w-4 h-4" />
             </button>
           </div>
         </header>
+
+        {/* MOBILE COLLAPSIBLE SIDEBAR DRAWER */}
+        {isSidebarOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex justify-end">
+            {/* Backdrop */}
+            <div 
+              className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity animate-fadeIn"
+              onClick={() => setIsSidebarOpen(false)}
+            />
+
+            {/* Drawer Panel */}
+            <div className="relative w-80 max-w-[85vw] bg-slate-900 border-l border-slate-800 h-full p-5 flex flex-col justify-between shadow-2xl z-10 animate-slideInRight overflow-y-auto">
+              <div>
+                {/* Header with Logo & Close button */}
+                <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                  <div className="flex items-center space-x-2">
+                    <img src="/aura-logo.png" alt="Aura Logo" className="h-7 w-auto object-contain" />
+                    <span className="font-extrabold text-sm text-white">Menu Driver</span>
+                  </div>
+                  <button 
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white transition"
+                    title="Tutup Menu"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Driver Profile Card */}
+                <div className="mt-4 p-3 bg-slate-800/60 rounded-2xl border border-slate-700/60 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-white text-sm">{currentDriver.name}</h3>
+                      <p className="text-xs text-slate-400">{currentDriver.phone || '-'}</p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 ${
+                      isOnline 
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
+                        : 'bg-slate-700 text-slate-400 border-slate-600'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`}></span>
+                      {isOnline ? 'Online' : 'Offline'}
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-700/50 flex items-center justify-between text-xs text-slate-300">
+                    <span className="font-medium truncate max-w-[130px]">{currentDriver.vehicleType}</span>
+                    <span className="font-mono font-bold text-indigo-400">{currentDriver.licensePlate}</span>
+                  </div>
+                </div>
+
+                {/* Navigation Shortcuts */}
+                <div className="mt-5 space-y-1">
+                  <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Navigasi Order</div>
+                  
+                  <button
+                    onClick={() => { setActiveTab('available'); setIsSidebarOpen(false); }}
+                    className={`w-full p-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                      activeTab === 'available'
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Briefcase className="w-4 h-4" />
+                      <span>Order Tersedia</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-950/40 text-inherit font-bold">
+                      {availableCount}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => { setActiveTab('rides'); setIsSidebarOpen(false); }}
+                    className={`w-full p-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                      activeTab === 'rides'
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Navigation className="w-4 h-4" />
+                      <span>Perjalanan Aktif</span>
+                    </div>
+                    {activeJobs.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500 text-white font-bold animate-pulse">
+                        {activeJobs.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    onClick={() => { setActiveTab('history'); setIsSidebarOpen(false); }}
+                    className={`w-full p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+                      activeTab === 'history'
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Clock className="w-4 h-4" />
+                    <span>Riwayat & Rekap</span>
+                  </button>
+                </div>
+
+                {/* Settings & Preferences */}
+                <div className="mt-5 space-y-1">
+                  <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Pengaturan & Akun</div>
+
+                  <button
+                    type="button"
+                    onClick={() => { setIsSidebarOpen(false); handleOpenPinModal(); }}
+                    className="w-full p-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center gap-2 transition"
+                  >
+                    <KeyRound className="w-4 h-4 text-indigo-400" />
+                    <span>Ganti PIN Driver</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    className="w-full p-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center justify-between transition"
+                  >
+                    <div className="flex items-center gap-2">
+                      {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+                      <span>Tema Tampilan</span>
+                    </div>
+                    <span className="text-[11px] text-slate-400 font-normal">
+                      {theme === 'light' ? 'Mode Terang' : 'Mode Gelap'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Sidebar Footer: Logout & Brand */}
+              <div className="pt-4 border-t border-slate-800 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => { setIsSidebarOpen(false); onLogout(); }}
+                  className="w-full py-2.5 px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Keluar Akun Driver</span>
+                </button>
+                <div className="text-center text-[10px] text-slate-500">
+                  PT Aura Indonesia Tour • Driver v2.0
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* TOAST NOTIFICATIONS */}
         {toast && (

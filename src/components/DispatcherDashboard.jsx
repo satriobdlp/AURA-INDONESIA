@@ -25,7 +25,8 @@ import {
   Moon,
   AlertTriangle,
   RefreshCw,
-  Download
+  Download,
+  Menu
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -34,6 +35,7 @@ import { exportBookingsToCSV, exportDriversToCSV } from '../utils/exportCsv';
 
 export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, theme, onToggleTheme }) {
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   
   // SOUND NOTIFICATIONS
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
@@ -320,20 +322,20 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
     <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-emerald-500 selection:text-white pb-20">
       
       {/* 1. TOP HEADER */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3">
+      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-8 py-3">
         <div className="max-w-[1600px] mx-auto flex items-center justify-between">
           
           {/* Brand & Compact Badge */}
-          <div className="flex items-center space-x-2.5 min-w-0">
+          <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0">
             <img 
               src="/aura-logo.png" 
               alt="Aura Logo" 
-              className="h-8 sm:h-9 w-auto max-w-[95px] sm:max-w-[120px] object-contain shrink-0" 
+              className="h-8 sm:h-9 w-auto max-w-[80px] sm:max-w-[120px] object-contain shrink-0" 
             />
-            <div className="min-w-0 border-l border-slate-700/80 pl-2.5">
+            <div className="min-w-0 border-l border-slate-700/80 pl-2 sm:pl-2.5">
               <div className="flex items-center space-x-1.5">
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">Aura Dispatch HQ</span>
-                <span className="px-1.5 py-0.5 text-[9px] uppercase font-black bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30">
+                <span className="font-extrabold text-xs sm:text-base tracking-tight text-white truncate">Aura Dispatch HQ</span>
+                <span className="px-1.5 py-0.5 text-[9px] uppercase font-black bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30 shrink-0">
                   PUSAT
                 </span>
               </div>
@@ -343,66 +345,103 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
           {/* Action Buttons */}
           <div className="flex items-center space-x-1.5 shrink-0">
-            {activeMainTab === 'bookings' ? (
-              <div className="flex items-center space-x-1.5">
-                <button
-                  type="button"
-                  onClick={() => exportBookingsToCSV(filteredJobs, filterStatus)}
-                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
-                  title="Unduh Laporan Order ke Format CSV / Excel"
-                >
-                  <Download className="w-3.5 h-3.5 text-teal-400" />
-                  <span className="hidden sm:inline">Ekspor CSV</span>
-                </button>
-
+            {/* Quick Action Button on Mobile (< md) */}
+            <div className="md:hidden flex items-center space-x-1.5">
+              {activeMainTab === 'bookings' ? (
                 <button
                   onClick={() => setIsDispatchModalOpen(true)}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-600/30 flex items-center gap-1 transition"
+                  title="Buat Order Baru"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Order Baru</span>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Order</span>
                 </button>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-1.5">
-                <button
-                  type="button"
-                  onClick={() => exportDriversToCSV(drivers)}
-                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
-                  title="Unduh Daftar Armada Driver ke Format CSV / Excel"
-                >
-                  <Download className="w-3.5 h-3.5 text-teal-400" />
-                  <span className="hidden sm:inline">Ekspor Driver</span>
-                </button>
-
+              ) : (
                 <button
                   onClick={openAddDriverModal}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+                  className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/30 flex items-center gap-1 transition"
+                  title="Tambah Driver Baru"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Tambah Driver</span>
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Driver</span>
                 </button>
-              </div>
-            )}
+              )}
 
-            {/* Theme Toggle Button */}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition"
-              title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
-            >
-              {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
-            </button>
+              {/* Mobile Hamburger Button */}
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition active:scale-95"
+                aria-label="Buka Menu Dispatcher"
+                title="Menu Dispatcher"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            </div>
 
-            {/* Logout Button */}
-            <button
-              onClick={onLogout}
-              className="p-2 bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700/80 rounded-xl transition"
-              title="Keluar Akun"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            {/* Desktop Actions (>= md) */}
+            <div className="hidden md:flex items-center space-x-1.5">
+              {activeMainTab === 'bookings' ? (
+                <div className="flex items-center space-x-1.5">
+                  <button
+                    type="button"
+                    onClick={() => exportBookingsToCSV(filteredJobs, filterStatus)}
+                    className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                    title="Unduh Laporan Order ke Format CSV / Excel"
+                  >
+                    <Download className="w-3.5 h-3.5 text-teal-400" />
+                    <span>Ekspor CSV</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIsDispatchModalOpen(true)}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Order Baru</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center space-x-1.5">
+                  <button
+                    type="button"
+                    onClick={() => exportDriversToCSV(drivers)}
+                    className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                    title="Unduh Daftar Armada Driver ke Format CSV / Excel"
+                  >
+                    <Download className="w-3.5 h-3.5 text-teal-400" />
+                    <span>Ekspor Driver</span>
+                  </button>
+
+                  <button
+                    onClick={openAddDriverModal}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    <span>Tambah Driver</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Theme Toggle Button */}
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition"
+                title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
+              >
+                {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+              </button>
+
+              {/* Logout Button */}
+              <button
+                onClick={onLogout}
+                className="p-2 bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700/80 rounded-xl transition"
+                title="Keluar Akun"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
         </div>
@@ -436,6 +475,162 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           </div>
         </div>
       </header>
+
+      {/* MOBILE COLLAPSIBLE SIDEBAR DRAWER */}
+      {isSidebarOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex justify-end">
+          {/* Backdrop */}
+          <div 
+            className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity animate-fadeIn"
+            onClick={() => setIsSidebarOpen(false)}
+          />
+
+          {/* Drawer Panel */}
+          <div className="relative w-80 max-w-[85vw] bg-slate-900 border-l border-slate-800 h-full p-5 flex flex-col justify-between shadow-2xl z-10 animate-slideInRight overflow-y-auto">
+            <div>
+              {/* Header with Logo & Close button */}
+              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                <div className="flex items-center space-x-2">
+                  <img src="/aura-logo.png" alt="Aura Logo" className="h-7 w-auto object-contain" />
+                  <div>
+                    <span className="font-extrabold text-sm text-white block">Aura Dispatch HQ</span>
+                    <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">Pusat Kendali</span>
+                  </div>
+                </div>
+                <button 
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white transition"
+                  title="Tutup Menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Dispatcher Profile Card */}
+              <div className="mt-4 p-3 bg-slate-800/60 rounded-2xl border border-slate-700/60">
+                <div className="text-[10px] uppercase font-bold text-slate-400">Dispatcher Bertugas</div>
+                <h3 className="font-bold text-white text-sm mt-0.5">{auth.user.name}</h3>
+                <p className="text-xs text-indigo-400 font-mono mt-0.5">{auth.user.email || 'Admin Operasional'}</p>
+              </div>
+
+              {/* Main Mode Navigation Switcher */}
+              <div className="mt-5 space-y-1.5">
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Mode Operasional</div>
+
+                <button
+                  onClick={() => { setActiveMainTab('bookings'); setIsSidebarOpen(false); }}
+                  className={`w-full p-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                    activeMainTab === 'bookings'
+                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="w-4 h-4" />
+                    <span>Dispatch Mode (Order)</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-950/40 text-inherit font-bold">
+                    {jobs.length}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => { setActiveMainTab('drivers'); setIsSidebarOpen(false); }}
+                  className={`w-full p-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                    activeMainTab === 'drivers'
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4" />
+                    <span>Manajemen Driver</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-950/40 text-inherit font-bold">
+                    {drivers.length}
+                  </span>
+                </button>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="mt-5 space-y-1.5">
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Aksi Cepat</div>
+
+                <button
+                  onClick={() => { setIsSidebarOpen(false); setIsDispatchModalOpen(true); }}
+                  className="w-full p-2.5 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-bold flex items-center gap-2 transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ Buat Order Baru</span>
+                </button>
+
+                <button
+                  onClick={() => { setIsSidebarOpen(false); openAddDriverModal(); }}
+                  className="w-full p-2.5 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 rounded-xl text-xs font-bold flex items-center gap-2 transition"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>+ Daftarkan Driver Baru</span>
+                </button>
+              </div>
+
+              {/* Data Export Center */}
+              <div className="mt-5 space-y-1.5">
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Ekspor Data (CSV / Excel)</div>
+
+                <button
+                  onClick={() => { setIsSidebarOpen(false); exportBookingsToCSV(filteredJobs, filterStatus); }}
+                  className="w-full p-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 flex items-center gap-2 transition border border-slate-700/60"
+                >
+                  <Download className="w-4 h-4 text-teal-400" />
+                  <span>Ekspor Laporan Order</span>
+                </button>
+
+                <button
+                  onClick={() => { setIsSidebarOpen(false); exportDriversToCSV(drivers); }}
+                  className="w-full p-2.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 flex items-center gap-2 transition border border-slate-700/60"
+                >
+                  <Download className="w-4 h-4 text-teal-400" />
+                  <span>Ekspor Daftar Armada Driver</span>
+                </button>
+              </div>
+
+              {/* Settings & Theme */}
+              <div className="mt-5 space-y-1.5">
+                <div className="text-[10px] uppercase font-bold text-slate-400 px-2 mb-1.5">Tampilan</div>
+
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="w-full p-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center justify-between transition"
+                >
+                  <div className="flex items-center gap-2">
+                    {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+                    <span>Tema Tampilan</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    {theme === 'light' ? 'Mode Terang' : 'Mode Gelap'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Sidebar Footer: Logout & Brand */}
+            <div className="pt-4 border-t border-slate-800 space-y-3">
+              <button
+                type="button"
+                onClick={() => { setIsSidebarOpen(false); onLogout(); }}
+                className="w-full py-2.5 px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Keluar Akun Dispatcher</span>
+              </button>
+              <div className="text-center text-[10px] text-slate-500">
+                PT Aura Indonesia Tour • Dispatcher v2.0
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 3. TAB CONTENT */}
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
