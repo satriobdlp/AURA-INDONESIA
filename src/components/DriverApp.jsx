@@ -22,8 +22,6 @@ import {
   Sun,
   Moon,
   AlertTriangle,
-  Volume2,
-  VolumeX,
   KeyRound,
   Wallet,
   DollarSign,
@@ -595,16 +593,6 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
             >
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
               <span>{isOnline ? 'Aktif' : 'Nonaktif'}</span>
-            </button>
-
-            {/* SOUND TOGGLE */}
-            <button
-              type="button"
-              onClick={toggleSound}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
-              title={soundOn ? 'Suara Notifikasi: Aktif' : 'Suara Notifikasi: Dimatikan'}
-            >
-              {soundOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
             </button>
 
             {/* GANTI PIN BUTTON */}

@@ -25,8 +25,6 @@ import {
   Moon,
   AlertTriangle,
   RefreshCw,
-  Volume2,
-  VolumeX,
   Download
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
@@ -384,16 +382,6 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 </button>
               </div>
             )}
-
-            {/* Sound Notification Toggle */}
-            <button
-              type="button"
-              onClick={toggleSound}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition"
-              title={soundOn ? 'Suara Notifikasi: Aktif' : 'Suara Notifikasi: Dimatikan'}
-            >
-              {soundOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
-            </button>
 
             {/* Theme Toggle Button */}
             <button
