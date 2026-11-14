@@ -4,7 +4,7 @@ import { db } from './firebase';
 import LoginScreen from './components/LoginScreen';
 import DriverApp from './components/DriverApp';
 import DispatcherDashboard from './components/DispatcherDashboard';
-import { DRIVER_ROSTER, DISPATCHER_CREDENTIALS } from './data/drivers';
+import { DRIVER_ROSTER as INITIAL_DRIVERS, DISPATCHER_CREDENTIALS } from './data/drivers';
 
 // INITIAL SAMPLE SEED DATA
 const INITIAL_JOBS = [
@@ -61,9 +61,10 @@ export default function App() {
   });
 
   const [jobs, setJobs] = useState([]);
+  const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // REALTIME FIRESTORE LISTENER
+  // 1. REALTIME FIRESTORE LISTENER FOR BOOKINGS
   useEffect(() => {
     const q = query(collection(db, "bookings"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -78,11 +79,39 @@ export default function App() {
       }
       setLoading(false);
     }, (err) => {
-      console.error("Firestore sync error:", err);
+      console.error("Firestore bookings sync error:", err);
       setLoading(false);
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // 2. REALTIME FIRESTORE LISTENER FOR DRIVERS FLEET
+  useEffect(() => {
+    const qDrivers = query(collection(db, "drivers"));
+    const unsubscribeDrivers = onSnapshot(qDrivers, (snapshot) => {
+      if (snapshot.empty) {
+        // Seed default drivers into Firestore if collection is empty
+        INITIAL_DRIVERS.forEach(async (drv) => {
+          await setDoc(doc(db, "drivers", drv.id), {
+            ...drv,
+            isActive: true,
+            createdAt: Date.now()
+          });
+        });
+      } else {
+        const fetchedDrivers = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+        // Sort by name
+        fetchedDrivers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        setDrivers(fetchedDrivers);
+      }
+    }, (err) => {
+      console.error("Firestore drivers sync error:", err);
+      // Fallback to static roster if permissions/network issue
+      setDrivers(INITIAL_DRIVERS);
+    });
+
+    return () => unsubscribeDrivers();
   }, []);
 
   const handleLogin = (sessionData) => {
@@ -96,20 +125,24 @@ export default function App() {
   };
 
   const switchToDriver = () => {
-    const driverSession = { role: 'driver', user: DRIVER_ROSTER[0] };
+    const activeDriver = (drivers.length > 0 ? drivers : INITIAL_DRIVERS)[0];
+    const driverSession = { role: 'driver', user: activeDriver };
     setAuth(driverSession);
     localStorage.setItem('aura_auth_session', JSON.stringify(driverSession));
   };
 
   const switchToDispatcher = () => {
-    const dispatcherSession = { role: 'dispatcher', user: { name: DISPATCHER_CREDENTIALS.name, email: DISPATCHER_CREDENTIALS.email } };
+    const dispatcherSession = { 
+      role: 'dispatcher', 
+      user: { name: DISPATCHER_CREDENTIALS.name, email: DISPATCHER_CREDENTIALS.email } 
+    };
     setAuth(dispatcherSession);
     localStorage.setItem('aura_auth_session', JSON.stringify(dispatcherSession));
   };
 
   // 1. NOT LOGGED IN
   if (!auth) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return <LoginScreen onLogin={handleLogin} drivers={drivers} />;
   }
 
   // 2. DISPATCHER DASHBOARD
@@ -117,6 +150,7 @@ export default function App() {
     return (
       <DispatcherDashboard 
         jobs={jobs} 
+        drivers={drivers}
         auth={auth} 
         onLogout={handleLogout} 
         onSwitchToDriver={switchToDriver} 

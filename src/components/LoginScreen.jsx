@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Car, Shield, User, Lock, Phone, ArrowRight, CheckCircle, Sparkles } from 'lucide-react';
-import { DRIVER_ROSTER, DISPATCHER_CREDENTIALS } from '../data/drivers';
+import { Car, Shield, User, Lock, Phone, ArrowRight, Sparkles } from 'lucide-react';
+import { DRIVER_ROSTER as FALLBACK_DRIVERS, DISPATCHER_CREDENTIALS } from '../data/drivers';
 
-export default function LoginScreen({ onLogin }) {
+export default function LoginScreen({ onLogin, drivers = [] }) {
   const [roleTab, setRoleTab] = useState('driver'); // 'driver' | 'dispatcher'
   
   // DRIVER FORM
@@ -14,23 +14,31 @@ export default function LoginScreen({ onLogin }) {
   
   const [error, setError] = useState('');
 
+  // Active driver roster (dynamic from Firestore with fallback)
+  const activeDrivers = drivers.length > 0 ? drivers : FALLBACK_DRIVERS;
+
   const handleDriverLogin = (e) => {
     e?.preventDefault();
     setError('');
 
     const cleanPhone = driverPhone.replace(/\D/g, '');
-    const foundDriver = DRIVER_ROSTER.find(d => {
-      const rosterCleanPhone = d.phone.replace(/\D/g, '');
+    const foundDriver = activeDrivers.find(d => {
+      const rosterCleanPhone = (d.phone || '').replace(/\D/g, '');
       return (rosterCleanPhone === cleanPhone || d.phone === driverPhone) && d.pin === driverPin;
     });
 
     if (foundDriver) {
+      if (foundDriver.isActive === false) {
+        setError(`Driver ${foundDriver.name} saat ini sedang Off Duty / Non-aktif. Hubungi Dispatcher.`);
+        return;
+      }
+
       onLogin({
         role: 'driver',
         user: foundDriver
       });
     } else {
-      setError('Nomor HP atau PIN salah. Silakan coba lagi.');
+      setError('Nomor HP atau PIN salah. Silakan periksa kembali.');
     }
   };
 
@@ -158,10 +166,10 @@ export default function LoginScreen({ onLogin }) {
             <div className="pt-2 border-t border-slate-800 space-y-2">
               <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Quick Demo Sign-In (1-Tap):</span>
+                <span>Quick Sign-In (Roster Terdaftar):</span>
               </div>
-              <div className="space-y-1.5">
-                {DRIVER_ROSTER.map(driver => (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {activeDrivers.filter(d => d.isActive !== false).map(driver => (
                   <button
                     key={driver.id}
                     type="button"

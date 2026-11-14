@@ -17,12 +17,22 @@ import {
   ShieldCheck, 
   TrendingUp, 
   Users, 
-  Briefcase 
+  Briefcase,
+  UserPlus,
+  Edit2,
+  Trash2,
+  Key,
+  Shield,
+  ToggleLeft,
+  ToggleRight
 } from 'lucide-react';
-import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
-export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDriver }) {
+export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, onSwitchToDriver }) {
+  const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
+  
+  // BOOKINGS FILTERS & SEARCH
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,6 +55,18 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
     passengersCount: 4,
     luggageCount: 4,
     notes: 'Meet at arrival gate with passenger nameboard.'
+  });
+
+  // DRIVER FLEET MANAGEMENT STATE
+  const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
+  const [editingDriver, setEditingDriver] = useState(null); // null for new, object for edit
+  const [driverForm, setDriverForm] = useState({
+    name: '',
+    phone: '',
+    pin: '1234',
+    vehicleType: 'Innova Reborn (7-Seater)',
+    licensePlate: '',
+    isActive: true
   });
 
   const formatIDR = (amount) => {
@@ -129,6 +151,82 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
     }
   };
 
+  // DRIVER FLEET ACTIONS
+  const openAddDriverModal = () => {
+    setEditingDriver(null);
+    setDriverForm({
+      name: '',
+      phone: '',
+      pin: '1234',
+      vehicleType: 'Innova Reborn (7-Seater)',
+      licensePlate: '',
+      isActive: true
+    });
+    setIsDriverModalOpen(true);
+  };
+
+  const openEditDriverModal = (driver) => {
+    setEditingDriver(driver);
+    setDriverForm({
+      name: driver.name || '',
+      phone: driver.phone || '',
+      pin: driver.pin || '1234',
+      vehicleType: driver.vehicleType || 'Innova Reborn (7-Seater)',
+      licensePlate: driver.licensePlate || '',
+      isActive: driver.isActive !== false
+    });
+    setIsDriverModalOpen(true);
+  };
+
+  const handleSaveDriver = async (e) => {
+    e.preventDefault();
+    if (!driverForm.name || !driverForm.phone || !driverForm.licensePlate) {
+      alert('Mohon lengkapi Nama Driver, No. Handphone, dan Plat Nomor.');
+      return;
+    }
+
+    try {
+      if (editingDriver) {
+        // Update existing driver
+        await updateDoc(doc(db, "drivers", editingDriver.id), {
+          ...driverForm,
+          updatedAt: Date.now()
+        });
+      } else {
+        // Create new driver
+        const newId = `DRV-${Date.now().toString().slice(-4)}`;
+        await setDoc(doc(db, "drivers", newId), {
+          id: newId,
+          ...driverForm,
+          createdAt: Date.now()
+        });
+      }
+      setIsDriverModalOpen(false);
+    } catch (err) {
+      alert("Gagal menyimpan driver: " + err.message);
+    }
+  };
+
+  const handleToggleDriverStatus = async (driver) => {
+    try {
+      await updateDoc(doc(db, "drivers", driver.id), {
+        isActive: !driver.isActive
+      });
+    } catch (err) {
+      alert("Error: " + err.message);
+    }
+  };
+
+  const handleDeleteDriver = async (driver) => {
+    if (confirm(`Yakin ingin menghapus driver ${driver.name} dari sistem?`)) {
+      try {
+        await deleteDoc(doc(db, "drivers", driver.id));
+      } catch (err) {
+        alert("Gagal menghapus driver: " + err.message);
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
       
@@ -142,7 +240,7 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
             <div className="flex items-center space-x-2">
               <h1 className="font-extrabold text-base tracking-tight text-white">Aura TransPort</h1>
               <span className="px-2 py-0.5 text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-400 rounded-md border border-emerald-500/30">
-                DISPATCHER CONTROL CENTER
+                DISPATCHER HQ
               </span>
             </div>
             <p className="text-xs text-slate-400">Logged in as {auth.user.name}</p>
@@ -150,14 +248,24 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
         </div>
 
         <div className="flex items-center space-x-2 sm:space-x-3">
-          <button
-            onClick={() => setIsDispatchModalOpen(true)}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
-          >
-            <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Broadcast New Ride</span>
-            <span className="sm:hidden">New</span>
-          </button>
+          {activeMainTab === 'bookings' ? (
+            <button
+              onClick={() => setIsDispatchModalOpen(true)}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Broadcast New Ride</span>
+              <span className="sm:hidden">New</span>
+            </button>
+          ) : (
+            <button
+              onClick={openAddDriverModal}
+              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Add Driver</span>
+            </button>
+          )}
 
           <button
             onClick={onSwitchToDriver}
@@ -178,234 +286,512 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
         </div>
       </header>
 
-      {/* 2. STATS ROW */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 space-y-6">
-        <section className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
-              <AlertCircle className="w-3.5 h-3.5" /> WAITING DRIVER
-            </div>
-            <div className="text-2xl font-black text-white mt-1">{statsAvailable}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Unclaimed rides</div>
-          </div>
+      {/* 2. MAIN SECTION SWITCHER TABS */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-6">
+        <div className="flex border-b border-slate-800 space-x-4">
+          <button
+            onClick={() => setActiveMainTab('bookings')}
+            className={`pb-3 text-sm font-bold flex items-center gap-2 border-b-2 transition ${
+              activeMainTab === 'bookings'
+                ? 'border-emerald-500 text-emerald-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Briefcase className="w-4 h-4" />
+            <span>Live Dispatch Board ({jobs.length})</span>
+          </button>
 
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <div className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
-              <Users className="w-3.5 h-3.5" /> ACTIVE EN ROUTE
-            </div>
-            <div className="text-2xl font-black text-indigo-300 mt-1">{statsActive}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Assigned to drivers</div>
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-              <CheckCircle className="w-3.5 h-3.5" /> CHECKED IN AT AIRPORT
-            </div>
-            <div className="text-2xl font-black text-emerald-400 mt-1">{statsCheckedIn}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Photo proof verified</div>
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-              <CheckCircle className="w-3.5 h-3.5 text-slate-500" /> COMPLETED TRIPS
-            </div>
-            <div className="text-2xl font-black text-slate-300 mt-1">{statsCompleted}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Done & dropped off</div>
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl col-span-2 sm:col-span-1">
-            <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" /> TOTAL VOLUME
-            </div>
-            <div className="text-xl font-black text-white mt-1 truncate">{formatIDR(totalVolume)}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">{jobs.length} total rides</div>
-          </div>
-        </section>
-
-        {/* 3. FILTERS & SEARCH BAR */}
-        <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              placeholder="Search passenger, flight #, airport, driver..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Status Pills */}
-            <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
-              {[
-                { id: 'all', label: 'All' },
-                { id: 'available', label: 'Unclaimed' },
-                { id: 'arrived', label: 'Checked In 📸' },
-                { id: 'in_transit', label: 'In Transit' },
-                { id: 'completed', label: 'Completed' }
-              ].map(s => (
-                <button
-                  key={s.id}
-                  onClick={() => setFilterStatus(s.id)}
-                  className={`px-3 py-1 rounded-lg font-semibold transition ${
-                    filterStatus === s.id
-                      ? 'bg-indigo-600 text-white shadow'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Airport Hub Selector */}
-            <select
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-              className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
-            >
-              <option value="all">All Airports</option>
-              <option value="Juanda SUB">Juanda (SUB)</option>
-              <option value="Ngurah Rai DPS">Ngurah Rai (DPS)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* 4. DISPATCH JOB CARDS GRID */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredJobs.length === 0 ? (
-            <div className="col-span-full py-16 text-center bg-slate-900 border border-dashed border-slate-800 rounded-3xl">
-              <Briefcase className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-              <h3 className="text-base font-bold text-slate-300">No bookings match filter</h3>
-              <p className="text-xs text-slate-500 mt-1">Try resetting filters or click "Broadcast New Ride".</p>
-            </div>
-          ) : (
-            filteredJobs.map(job => (
-              <div 
-                key={job.id}
-                className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl space-y-3.5 relative flex flex-col justify-between"
-              >
-                <div>
-                  {/* Top Bar */}
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center space-x-2">
-                      <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-slate-800 text-indigo-400 border border-slate-700">
-                        {job.category}
-                      </span>
-                      <span className="text-xs font-mono text-slate-400 font-bold">{job.id}</span>
-                    </div>
-
-                    <div className="text-right">
-                      <div className="text-base font-black text-emerald-400">{formatIDR(job.payout)}</div>
-                      <div className="text-[10px] text-slate-400">{job.time}</div>
-                    </div>
-                  </div>
-
-                  {/* Status Indicator Pill */}
-                  <div className="mt-2.5">
-                    {job.status === 'available' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-bold">
-                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-                        Awaiting Driver Claim
-                      </span>
-                    )}
-
-                    {job.status === 'accepted' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
-                        <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-                        Assigned • En Route to Airport
-                      </span>
-                    )}
-
-                    {job.status === 'arrived' && (
-                      <button
-                        onClick={() => setInspectPhotoJob(job)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
-                        title="Click to view photo proof"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Checked In (View Photo 📸)</span>
-                      </button>
-                    )}
-
-                    {job.status === 'in_transit' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-lg text-xs font-bold">
-                        <Users className="w-3.5 h-3.5 text-purple-400" />
-                        Guests On-Board • In Transit
-                      </span>
-                    )}
-
-                    {job.status === 'completed' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-xs font-bold">
-                        <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                        Trip Completed
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Passenger & Flight */}
-                  <div className="mt-3 space-y-1">
-                    <div className="font-bold text-white text-sm flex items-center gap-1.5">
-                      <User className="w-4 h-4 text-indigo-400 shrink-0" />
-                      <span>{job.passengerName}</span>
-                      <span className="text-xs text-slate-400 font-normal">({job.passengersCount} pax)</span>
-                    </div>
-
-                    {job.flightNumber && (
-                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-950 text-indigo-300 border border-slate-800 rounded text-[11px] font-mono">
-                        <Plane className="w-3 h-3 text-indigo-400" />
-                        <span>{job.flightNumber}</span>
-                        <span className="text-slate-500">•</span>
-                        <span className="text-slate-400">{job.flightStatus}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Route Summary */}
-                  <div className="mt-3 space-y-1.5 text-xs bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
-                    <div className="flex items-start gap-2">
-                      <div className="w-2 h-2 rounded-full bg-indigo-500 mt-1 shrink-0"></div>
-                      <span className="text-slate-300 line-clamp-1">{job.pickupLocation}</span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <div className="w-2 h-2 rounded-full bg-emerald-500 mt-1 shrink-0"></div>
-                      <span className="text-slate-300 line-clamp-1">{job.dropoffLocation}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Row: Assigned Driver or Photo Thumbnail */}
-                <div className="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
-                  {job.assignedDriverName ? (
-                    <div>
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">Assigned Driver</div>
-                      <div className="font-bold text-indigo-300">{job.assignedDriverName}</div>
-                      <div className="text-[10px] text-slate-400">{job.assignedVehicle || 'Standard Fleet'}</div>
-                    </div>
-                  ) : (
-                    <div className="text-slate-500 italic text-[11px]">Unassigned (Broadcast live)</div>
-                  )}
-
-                  {/* PHOTO AUDIT BUTTON */}
-                  {job.checkinPhoto && (
-                    <button
-                      onClick={() => setInspectPhotoJob(job)}
-                      className="p-1 rounded-lg border border-emerald-500/40 hover:border-emerald-400 bg-emerald-950/40 transition group flex items-center gap-1.5"
-                    >
-                      <img src={job.checkinPhoto} className="w-9 h-9 object-cover rounded" alt="Audit proof" />
-                      <Eye className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition" />
-                    </button>
-                  )}
-                </div>
-
-              </div>
-            ))
-          )}
+          <button
+            onClick={() => setActiveMainTab('drivers')}
+            className={`pb-3 text-sm font-bold flex items-center gap-2 border-b-2 transition ${
+              activeMainTab === 'drivers'
+                ? 'border-indigo-500 text-indigo-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Driver Fleet Management ({drivers.length})</span>
+          </button>
         </div>
       </div>
 
-      {/* PHOTO AUDIT INSPECTOR MODAL */}
+      {/* 3. TAB CONTENT */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 space-y-6">
+
+        {/* ======================================================== */}
+        {/* VIEW 1: LIVE BOOKINGS & DISPATCH                         */}
+        {/* ======================================================== */}
+        {activeMainTab === 'bookings' && (
+          <>
+            {/* STATS ROW */}
+            <section className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" /> WAITING DRIVER
+                </div>
+                <div className="text-2xl font-black text-white mt-1">{statsAvailable}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Unclaimed rides</div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <div className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
+                  <Users className="w-3.5 h-3.5" /> ACTIVE EN ROUTE
+                </div>
+                <div className="text-2xl font-black text-indigo-300 mt-1">{statsActive}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Assigned to drivers</div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <CheckCircle className="w-3.5 h-3.5" /> CHECKED IN AT AIRPORT
+                </div>
+                <div className="text-2xl font-black text-emerald-400 mt-1">{statsCheckedIn}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Photo proof verified</div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                  <CheckCircle className="w-3.5 h-3.5 text-slate-500" /> COMPLETED TRIPS
+                </div>
+                <div className="text-2xl font-black text-slate-300 mt-1">{statsCompleted}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Done & dropped off</div>
+              </div>
+
+              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl col-span-2 sm:col-span-1">
+                <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider flex items-center gap-1">
+                  <TrendingUp className="w-3.5 h-3.5" /> TOTAL VOLUME
+                </div>
+                <div className="text-xl font-black text-white mt-1 truncate">{formatIDR(totalVolume)}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{jobs.length} total rides</div>
+              </div>
+            </section>
+
+            {/* FILTERS & SEARCH BAR */}
+            <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="Search passenger, flight #, airport, driver..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'available', label: 'Unclaimed' },
+                    { id: 'arrived', label: 'Checked In 📸' },
+                    { id: 'in_transit', label: 'In Transit' },
+                    { id: 'completed', label: 'Completed' }
+                  ].map(s => (
+                    <button
+                      key={s.id}
+                      onClick={() => setFilterStatus(s.id)}
+                      className={`px-3 py-1 rounded-lg font-semibold transition ${
+                        filterStatus === s.id
+                          ? 'bg-indigo-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="all">All Airports</option>
+                  <option value="Juanda SUB">Juanda (SUB)</option>
+                  <option value="Ngurah Rai DPS">Ngurah Rai (DPS)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* DISPATCH JOB CARDS GRID */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredJobs.length === 0 ? (
+                <div className="col-span-full py-16 text-center bg-slate-900 border border-dashed border-slate-800 rounded-3xl">
+                  <Briefcase className="w-10 h-10 text-slate-600 mx-auto mb-2" />
+                  <h3 className="text-base font-bold text-slate-300">No bookings match filter</h3>
+                  <p className="text-xs text-slate-500 mt-1">Try resetting filters or click "Broadcast New Ride".</p>
+                </div>
+              ) : (
+                filteredJobs.map(job => (
+                  <div 
+                    key={job.id}
+                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl space-y-3.5 relative flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Top Bar */}
+                      <div className="flex justify-between items-start">
+                        <div className="flex items-center space-x-2">
+                          <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-slate-800 text-indigo-400 border border-slate-700">
+                            {job.category}
+                          </span>
+                          <span className="text-xs font-mono text-slate-400 font-bold">{job.id}</span>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-base font-black text-emerald-400">{formatIDR(job.payout)}</div>
+                          <div className="text-[10px] text-slate-400">{job.time}</div>
+                        </div>
+                      </div>
+
+                      {/* Status Indicator Pill */}
+                      <div className="mt-2.5">
+                        {job.status === 'available' && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-bold">
+                            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                            Awaiting Driver Claim
+                          </span>
+                        )}
+
+                        {job.status === 'accepted' && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
+                            <span className="w-2 h-2 rounded-full bg-blue-400"></span>
+                            Assigned • En Route to Airport
+                          </span>
+                        )}
+
+                        {job.status === 'arrived' && (
+                          <button
+                            onClick={() => setInspectPhotoJob(job)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
+                            title="Click to view photo proof"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Checked In (View Photo 📸)</span>
+                          </button>
+                        )}
+
+                        {job.status === 'in_transit' && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-lg text-xs font-bold">
+                            <Users className="w-3.5 h-3.5 text-purple-400" />
+                            Guests On-Board • In Transit
+                          </span>
+                        )}
+
+                        {job.status === 'completed' && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-xs font-bold">
+                            <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                            Trip Completed
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Passenger & Flight */}
+                      <div className="mt-3 space-y-1">
+                        <div className="font-bold text-white text-sm flex items-center gap-1.5">
+                          <User className="w-4 h-4 text-indigo-400 shrink-0" />
+                          <span>{job.passengerName}</span>
+                          <span className="text-xs text-slate-400 font-normal">({job.passengersCount} pax)</span>
+                        </div>
+
+                        {job.flightNumber && (
+                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-950 text-indigo-300 border border-slate-800 rounded text-[11px] font-mono">
+                            <Plane className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>{job.flightNumber}</span>
+                            <span className="text-slate-500">•</span>
+                            <span className="text-slate-400">{job.flightStatus}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Route Summary */}
+                      <div className="mt-3 space-y-1.5 text-xs bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
+                        <div className="flex items-start gap-2">
+                          <div className="w-2 h-2 rounded-full bg-indigo-500 mt-1 shrink-0"></div>
+                          <span className="text-slate-300 line-clamp-1">{job.pickupLocation}</span>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <div className="w-2 h-2 rounded-full bg-emerald-500 mt-1 shrink-0"></div>
+                          <span className="text-slate-300 line-clamp-1">{job.dropoffLocation}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bottom Row */}
+                    <div className="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+                      {job.assignedDriverName ? (
+                        <div>
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Assigned Driver</div>
+                          <div className="font-bold text-indigo-300">{job.assignedDriverName}</div>
+                          <div className="text-[10px] text-slate-400">{job.assignedVehicle || 'Standard Fleet'}</div>
+                        </div>
+                      ) : (
+                        <div className="text-slate-500 italic text-[11px]">Unassigned (Broadcast live)</div>
+                      )}
+
+                      {/* PHOTO AUDIT BUTTON */}
+                      {job.checkinPhoto && (
+                        <button
+                          onClick={() => setInspectPhotoJob(job)}
+                          className="p-1 rounded-lg border border-emerald-500/40 hover:border-emerald-400 bg-emerald-950/40 transition group flex items-center gap-1.5"
+                        >
+                          <img src={job.checkinPhoto} className="w-9 h-9 object-cover rounded" alt="Audit proof" />
+                          <Eye className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition" />
+                        </button>
+                      )}
+                    </div>
+
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ======================================================== */}
+        {/* VIEW 2: DRIVER FLEET ROSTER & CREDENTIAL MANAGEMENT      */}
+        {/* ======================================================== */}
+        {activeMainTab === 'drivers' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+              <div>
+                <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                  <Users className="w-5 h-5 text-indigo-400" />
+                  <span>Driver Fleet Roster</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Manage drivers, phone numbers, login PINs, and assigned vehicles.
+                </p>
+              </div>
+
+              <button
+                onClick={openAddDriverModal}
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Register New Driver</span>
+              </button>
+            </div>
+
+            {/* DRIVERS CARDS GRID */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {drivers.length === 0 ? (
+                <div className="col-span-full py-16 text-center bg-slate-900 border border-dashed border-slate-800 rounded-3xl">
+                  <Users className="w-10 h-10 text-slate-600 mx-auto mb-2" />
+                  <h3 className="text-base font-bold text-slate-300">Belum ada data driver</h3>
+                  <p className="text-xs text-slate-500 mt-1">Klik "Register New Driver" untuk mendaftarkan driver pertama.</p>
+                </div>
+              ) : (
+                drivers.map(driver => (
+                  <div 
+                    key={driver.id} 
+                    className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4 relative flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Driver Card Header */}
+                      <div className="flex justify-between items-start">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-300">
+                            <User className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h3 className="font-bold text-white text-sm">{driver.name}</h3>
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                              <Phone className="w-3 h-3 text-slate-500" />
+                              <span className="font-mono">{driver.phone}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Duty Status Badge */}
+                        <button
+                          onClick={() => handleToggleDriverStatus(driver)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1 transition ${
+                            driver.isActive !== false
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                              : 'bg-slate-800 text-slate-500 border-slate-700'
+                          }`}
+                          title="Click to toggle On Duty / Off Duty"
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${driver.isActive !== false ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
+                          <span>{driver.isActive !== false ? 'ON DUTY' : 'OFF DUTY'}</span>
+                        </button>
+                      </div>
+
+                      {/* Vehicle & Credentials Info */}
+                      <div className="mt-4 grid grid-cols-2 gap-2 text-xs bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                        <div>
+                          <div className="text-[10px] text-slate-500 uppercase font-bold">Armada Mobil</div>
+                          <div className="font-semibold text-slate-200 mt-0.5 truncate">{driver.vehicleType}</div>
+                          <div className="text-[11px] font-mono text-indigo-400 font-bold">{driver.licensePlate}</div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] text-slate-500 uppercase font-bold">Login PIN</div>
+                          <div className="font-mono font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
+                            <Key className="w-3 h-3" />
+                            <span>{driver.pin || '1234'}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500">ID: {driver.id}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions Footer */}
+                    <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs">
+                      <a
+                        href={`https://wa.me/${driver.phone.replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Chat WhatsApp</span>
+                      </a>
+
+                      <div className="flex items-center space-x-1">
+                        <button
+                          onClick={() => openEditDriverModal(driver)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+                          title="Edit Data Driver"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          onClick={() => handleDeleteDriver(driver)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 transition"
+                          title="Hapus Driver"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+      </div>
+
+      {/* MODAL 1: ADD / EDIT DRIVER */}
+      {isDriverModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <UserPlus className="w-5 h-5 text-indigo-400" />
+                  <span>{editingDriver ? 'Edit Profil Driver' : 'Pendaftaran Driver Baru'}</span>
+                </h3>
+                <p className="text-xs text-slate-400">Credential login dan spesifikasi armada</p>
+              </div>
+              <button
+                onClick={() => setIsDriverModalOpen(false)}
+                className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDriver} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-300 mb-1">Nama Lengkap Driver *</label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Pak Joko Susanto"
+                  value={driverForm.name}
+                  onChange={(e) => setDriverForm({ ...driverForm, name: e.target.value })}
+                  required
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">No. Handphone (Login) *</label>
+                  <input
+                    type="tel"
+                    placeholder="081234567890"
+                    value={driverForm.phone}
+                    onChange={(e) => setDriverForm({ ...driverForm, phone: e.target.value })}
+                    required
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">4-Digit PIN *</label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    placeholder="1234"
+                    value={driverForm.pin}
+                    onChange={(e) => setDriverForm({ ...driverForm, pin: e.target.value })}
+                    required
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono tracking-widest focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Tipe Kendaraan</label>
+                  <select
+                    value={driverForm.vehicleType}
+                    onChange={(e) => setDriverForm({ ...driverForm, vehicleType: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Innova Reborn (7-Seater)">Innova Reborn (7-Seater)</option>
+                    <option value="Innova Zenix (7-Seater)">Innova Zenix (7-Seater)</option>
+                    <option value="HiAce Executive (11-Seater)">HiAce Executive (11-Seater)</option>
+                    <option value="HiAce Commuter (14-Seater)">HiAce Commuter (14-Seater)</option>
+                    <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
+                    <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1">Plat Nomor Kendaraan *</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: L 1234 AB"
+                    value={driverForm.licensePlate}
+                    onChange={(e) => setDriverForm({ ...driverForm, licensePlate: e.target.value })}
+                    required
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white uppercase focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="driverActiveCheck"
+                  checked={driverForm.isActive}
+                  onChange={(e) => setDriverForm({ ...driverForm, isActive: e.target.checked })}
+                  className="rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500"
+                />
+                <label htmlFor="driverActiveCheck" className="text-xs text-slate-300 cursor-pointer">
+                  Aktif / Siap Terima Order (On Duty)
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-600/30 transition mt-2"
+              >
+                {editingDriver ? 'Simpan Perubahan' : 'Daftarkan Driver'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: INSPECT PHOTO AUDIT */}
       {inspectPhotoJob && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl">
@@ -425,7 +811,6 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
               </button>
             </div>
 
-            {/* Big Photo Preview */}
             <div className="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-video relative flex items-center justify-center">
               <img 
                 src={inspectPhotoJob.checkinPhoto} 
@@ -434,7 +819,6 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
               />
             </div>
 
-            {/* Audit Metadata Cards */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
                 <div className="text-[10px] text-slate-400 uppercase font-bold">Verified Driver</div>
@@ -461,7 +845,7 @@ export default function DispatcherDashboard({ jobs, auth, onLogout, onSwitchToDr
         </div>
       )}
 
-      {/* DISPATCH NEW BOOKING MODAL */}
+      {/* MODAL 3: BROADCAST NEW BOOKING */}
       {isDispatchModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
