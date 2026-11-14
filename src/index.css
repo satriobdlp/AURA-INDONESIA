@@ -21,38 +21,47 @@ html.light body {
   color: #0f172a !important;
 }
 
-/* Main background wrappers */
+/* Page background wrappers */
 html.light .bg-slate-950 {
   background-color: #f1f5f9 !important;
 }
 
-/* Cards & Modals (Dark Slate 900 -> Crisp White) */
+/* Outer Cards & Primary Shells (Dark Slate 900 / 800 -> Crisp White) */
 html.light .bg-slate-900,
 html.light .bg-slate-900\/95,
 html.light .bg-slate-900\/90,
-html.light .bg-slate-900\/80 {
+html.light .bg-slate-900\/80,
+html.light .bg-slate-800\/60,
+html.light .bg-slate-800\/70,
+html.light .bg-slate-800\/90 {
   background-color: #ffffff !important;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06);
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06) !important;
 }
 
-/* Sub-panels & Nested sections (Slate 800 -> Slate 50 / 100) */
-html.light .bg-slate-800,
-html.light .bg-slate-800\/70,
-html.light .bg-slate-800\/60,
-html.light .bg-slate-800\/50,
+/* Inner Nested Panels, Sub-cards & Route Timeline Containers (Slate 950 / 800 -> Soft Slate 50) */
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/50,
+html.light .bg-slate-950\/40,
+html.light .bg-slate-950\/30,
+html.light .bg-slate-900\/60,
 html.light .bg-slate-800\/40,
-html.light .bg-slate-800\/30 {
+html.light .bg-slate-800\/30,
+html.light .bg-slate-800\/20,
+html.light .bg-slate-800 {
   background-color: #f8fafc !important;
   border-color: #e2e8f0 !important;
 }
 
-html.light .bg-slate-700,
-html.light .bg-slate-750 {
-  background-color: #e2e8f0 !important;
-  color: #1e293b !important;
+/* Camera Viewfinder stays dark for live video stream */
+html.light .h-56.bg-slate-950 {
+  background-color: #020617 !important;
 }
 
-/* Borders in Light Mode */
+/* Route timeline and dashed dividers in Light Mode */
 html.light .border-slate-800,
 html.light .border-slate-800\/80,
 html.light .border-slate-800\/60,
@@ -62,6 +71,118 @@ html.light .border-slate-700\/70,
 html.light .border-slate-700\/60,
 html.light .border-slate-700\/50 {
   border-color: #e2e8f0 !important;
+}
+
+html.light .border-dashed {
+  border-color: #cbd5e1 !important;
+}
+
+/* Flight Status & Indigo Badges in Light Mode */
+html.light .bg-indigo-950\/90,
+html.light .bg-indigo-950\/80,
+html.light .bg-indigo-950\/70,
+html.light .bg-indigo-950\/60,
+html.light .bg-indigo-950\/50,
+html.light .bg-indigo-950\/40,
+html.light .bg-indigo-950\/30,
+html.light .bg-indigo-950 {
+  background-color: #e0e7ff !important;
+  border-color: #c7d2fe !important;
+  color: #3730a3 !important;
+}
+html.light .bg-indigo-950\/90 *,
+html.light .bg-indigo-950\/80 *,
+html.light .bg-indigo-950\/70 *,
+html.light .bg-indigo-950\/60 *,
+html.light .bg-indigo-950\/50 *,
+html.light .bg-indigo-950\/40 *,
+html.light .bg-indigo-950 * {
+  color: #3730a3 !important;
+}
+
+/* Emerald Badges in Light Mode */
+html.light .bg-emerald-950\/90,
+html.light .bg-emerald-950\/80,
+html.light .bg-emerald-950\/60,
+html.light .bg-emerald-950\/40,
+html.light .bg-emerald-950 {
+  background-color: #d1fae5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
+}
+html.light .bg-emerald-950\/90 *,
+html.light .bg-emerald-950\/80 *,
+html.light .bg-emerald-950\/60 *,
+html.light .bg-emerald-950\/40 *,
+html.light .bg-emerald-950 * {
+  color: #065f46 !important;
+}
+
+/* Rose Alert Badges in Light Mode */
+html.light .bg-rose-950\/90,
+html.light .bg-rose-950\/80,
+html.light .bg-rose-950\/70,
+html.light .bg-rose-950\/60,
+html.light .bg-rose-950\/40,
+html.light .bg-rose-950 {
+  background-color: #ffe4e6 !important;
+  border-color: #fecdd3 !important;
+  color: #9f1239 !important;
+}
+html.light .bg-rose-950\/90 *,
+html.light .bg-rose-950\/80 *,
+html.light .bg-rose-950\/70 *,
+html.light .bg-rose-950\/60 *,
+html.light .bg-rose-950\/40 *,
+html.light .bg-rose-950 * {
+  color: #9f1239 !important;
+}
+
+/* Amber Warning Badges in Light Mode */
+html.light .bg-amber-950\/90,
+html.light .bg-amber-950\/80,
+html.light .bg-amber-950\/60,
+html.light .bg-amber-950\/40,
+html.light .bg-amber-950 {
+  background-color: #fef3c7 !important;
+  border-color: #fde68a !important;
+  color: #92400e !important;
+}
+html.light .bg-amber-950\/90 *,
+html.light .bg-amber-950\/80 *,
+html.light .bg-amber-950\/60 *,
+html.light .bg-amber-950\/40 *,
+html.light .bg-amber-950 * {
+  color: #92400e !important;
+}
+
+/* Specific text contrast in Light Mode */
+html.light .text-indigo-400 {
+  color: #4f46e5 !important;
+}
+html.light .text-indigo-300 {
+  color: #3730a3 !important;
+}
+html.light .text-emerald-400 {
+  color: #059669 !important;
+}
+html.light .text-emerald-300 {
+  color: #047857 !important;
+}
+html.light .text-amber-400 {
+  color: #d97706 !important;
+}
+html.light .text-amber-300 {
+  color: #b45309 !important;
+}
+html.light .text-rose-400 {
+  color: #e11d48 !important;
+}
+
+html.light .bg-slate-700,
+html.light .bg-slate-750 {
+  background-color: #e2e8f0 !important;
+  color: #1e293b !important;
 }
 
 /* Typography Contrast for Light Mode */
@@ -75,7 +196,7 @@ html.light .text-slate-300 {
   color: #334155 !important;
 }
 html.light .text-slate-400 {
-  color: #475569 !important;
+  color: #64748b !important;
 }
 html.light .text-slate-500 {
   color: #64748b !important;
