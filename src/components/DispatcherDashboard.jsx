@@ -325,10 +325,12 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           
           {/* Brand & Compact Badge */}
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-md shadow-orange-500/10 shrink-0 overflow-hidden border border-slate-700/60">
-              <img src="/aura-logo.jpg" alt="Aura Logo" className="w-full h-full object-contain scale-110" />
-            </div>
-            <div className="min-w-0">
+            <img 
+              src="/aura-logo.png" 
+              alt="Aura Logo" 
+              className="h-8 sm:h-9 w-auto max-w-[95px] sm:max-w-[120px] object-contain shrink-0" 
+            />
+            <div className="min-w-0 border-l border-slate-700/80 pl-2.5">
               <div className="flex items-center space-x-1.5">
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">Aura Dispatch HQ</span>
                 <span className="px-1.5 py-0.5 text-[9px] uppercase font-black bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30">

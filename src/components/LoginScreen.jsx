@@ -98,16 +98,16 @@ export default function LoginScreen({ onLogin, drivers = [], theme, onToggleThem
       <div className="w-full max-w-md sm:max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 transition-all duration-300">
         
         {/* LOGO & TITLE */}
-        <div className="text-center space-y-3">
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white p-2 mx-auto flex items-center justify-center shadow-2xl shadow-orange-500/20 border border-slate-700/60 overflow-hidden group transition-transform duration-200 hover:scale-105">
+        <div className="text-center space-y-2.5">
+          <div className="flex justify-center items-center py-1">
             <img 
-              src="/aura-logo.jpg" 
+              src="/aura-logo.png" 
               alt="PT Aura Indonesia Tour" 
-              className="w-full h-full object-contain scale-110" 
+              className="h-16 sm:h-20 w-auto object-contain drop-shadow-md hover:scale-105 transition-transform duration-200" 
             />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">PT Aura Indonesia Tour</h1>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">TransPort Hub</h1>
             <p className="text-xs text-slate-400 mt-0.5">Sistem Dispatch Armada & Driver Antar-Jemput Bandara</p>
           </div>
         </div>
