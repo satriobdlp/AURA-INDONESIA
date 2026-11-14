@@ -325,8 +325,8 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           
           {/* Brand & Compact Badge */}
           <div className="flex items-center space-x-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 via-teal-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-600/20 shrink-0">
-              <Car className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-md shadow-orange-500/10 shrink-0 overflow-hidden border border-slate-700/60">
+              <img src="/aura-logo.jpg" alt="Aura Logo" className="w-full h-full object-contain scale-110" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center space-x-1.5">
@@ -335,7 +335,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                   PUSAT
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 truncate hidden sm:block">Masuk sebagai {auth.user.name}</p>
+              <p className="text-[10px] text-slate-400 truncate hidden sm:block">PT Aura Indonesia Tour • {auth.user.name}</p>
             </div>
           </div>
 

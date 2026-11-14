@@ -568,8 +568,8 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
         {/* 1. TOP HEADER */}
         <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
-              <Car className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-xl bg-white p-0.5 flex items-center justify-center shadow-md shadow-orange-500/10 shrink-0 overflow-hidden border border-slate-700/60">
+              <img src="/aura-logo.jpg" alt="Aura Logo" className="w-full h-full object-contain scale-110" />
             </div>
             <div className="min-w-0">
               <h1 className="font-extrabold text-sm tracking-tight text-white truncate">{currentDriver.name}</h1>
