@@ -503,7 +503,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
                   <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
                   <h3 className="text-sm font-bold text-slate-300">Tidak ada order yang cocok dengan filter</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Coba reset filter atau tekan tombol "+ Order Baru".</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Coba ganti filter atau tekan tombol "Order Baru".</p>
                 </div>
               ) : (
                 filteredJobs.map(job => (
