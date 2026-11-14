@@ -18,7 +18,8 @@ import {
   Wifi, 
   WifiOff,
   RefreshCw,
-  LogOut
+  LogOut,
+  Filter
 } from 'lucide-react';
 import { 
   doc, 
@@ -28,8 +29,44 @@ import {
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../firebase";
 
+// HELPER: EXTRACT SEAT CAPACITY FROM VEHICLE STRING
+export const getVehicleCapacity = (vehicleStr = '') => {
+  const match = vehicleStr.match(/(\d+)\s*[- ]?[Ss]eater/i);
+  if (match) return parseInt(match[1], 10);
+  
+  const lower = vehicleStr.toLowerCase();
+  if (lower.includes('14') || lower.includes('commuter')) return 14;
+  if (lower.includes('12')) return 12;
+  if (lower.includes('11') || lower.includes('hiace')) return 11;
+  if (lower.includes('7') || lower.includes('innova')) return 7;
+  if (lower.includes('6') || lower.includes('alphard')) return 6;
+  if (lower.includes('5') || lower.includes('avanza') || lower.includes('veloz') || lower.includes('xenia')) return 5;
+  if (lower.includes('4') || lower.includes('sedan') || lower.includes('camry')) return 4;
+  return 4; // Default fallback
+};
+
+// CHECK IF A JOB IS COMPATIBLE WITH DRIVER'S VEHICLE
+export const isJobCompatibleWithDriver = (job, driverVehicleStr = '') => {
+  const driverCapacity = getVehicleCapacity(driverVehicleStr);
+  const jobVehicleCapacity = getVehicleCapacity(job.vehicleType || '');
+  const jobPassengers = Number(job.passengersCount) || 1;
+
+  // 1. Driver's car cannot carry more passengers than its seat capacity
+  if (jobPassengers > driverCapacity) {
+    return false;
+  }
+
+  // 2. If the booking specifically requested a larger vehicle tier than driver's car
+  if (jobVehicleCapacity > driverCapacity) {
+    return false;
+  }
+
+  return true;
+};
+
 export default function DriverApp({ jobs, auth, onLogout }) {
   const currentDriver = auth.user;
+  const driverCapacity = useMemo(() => getVehicleCapacity(currentDriver.vehicleType), [currentDriver]);
 
   // STATE MANAGEMENT
   const [isOnline, setIsOnline] = useState(true);
@@ -73,8 +110,14 @@ export default function DriverApp({ jobs, auth, onLogout }) {
     }).format(amount);
   };
 
-  // METRICS DERIVED DATA
-  const availableCount = useMemo(() => jobs.filter(j => j.status === 'available').length, [jobs]);
+  // METRICS DERIVED DATA (FILTERED BY DRIVER VEHICLE COMPATIBILITY)
+  const availableCount = useMemo(() => {
+    return jobs.filter(j => 
+      j.status === 'available' && 
+      isJobCompatibleWithDriver(j, currentDriver.vehicleType)
+    ).length;
+  }, [jobs, currentDriver]);
+
   const activeCount = useMemo(() => {
     return jobs.filter(j => 
       ['accepted', 'arrived', 'in_transit'].includes(j.status) && 
@@ -88,11 +131,29 @@ export default function DriverApp({ jobs, auth, onLogout }) {
       .reduce((sum, j) => sum + (j.payout || 0), 0);
   }, [jobs, currentDriver]);
 
-  // FILTERED AVAILABLE JOBS
+  // COUNT OF JOBS HIDDEN DUE TO VEHICLE CAPACITY
+  const hiddenDueToCapacityCount = useMemo(() => {
+    return jobs.filter(j => 
+      j.status === 'available' && 
+      !isJobCompatibleWithDriver(j, currentDriver.vehicleType)
+    ).length;
+  }, [jobs, currentDriver]);
+
+  // FILTERED AVAILABLE JOBS (STRICT VEHICLE CAPACITY MATCHING ENFORCED)
   const filteredAvailableJobs = useMemo(() => {
     return jobs.filter(job => {
+      // Must be available
       if (job.status !== 'available') return false;
+
+      // MUST BE COMPATIBLE WITH DRIVER'S VEHICLE CAPACITY
+      if (!isJobCompatibleWithDriver(job, currentDriver.vehicleType)) {
+        return false;
+      }
+
+      // Airport Hub category filter
       const matchesCategory = selectedCategory === 'All' || job.category === selectedCategory;
+      
+      // Search query
       const q = searchQuery.toLowerCase();
       const matchesQuery = 
         (job.passengerName || '').toLowerCase().includes(q) ||
@@ -100,9 +161,10 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         (job.dropoffLocation || '').toLowerCase().includes(q) ||
         (job.flightNumber || '').toLowerCase().includes(q) ||
         job.id.toLowerCase().includes(q);
+
       return matchesCategory && matchesQuery;
     });
-  }, [jobs, selectedCategory, searchQuery]);
+  }, [jobs, currentDriver, selectedCategory, searchQuery]);
 
   // ACTIVE RIDES LIST (Filtered for current driver)
   const activeJobs = useMemo(() => {
@@ -136,6 +198,11 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         const data = jobDoc.data();
         if (data.status !== 'available') {
           throw new Error(`Job was just claimed by another driver!`);
+        }
+
+        // Additional server-side capacity check
+        if (!isJobCompatibleWithDriver(data, currentDriver.vehicleType)) {
+          throw new Error(`Kapasitas mobil Anda tidak mencukupi untuk order ini.`);
         }
 
         // Atomic assignment to current driver
@@ -327,7 +394,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
       {/* MOBILE CONTAINER APP SHELL */}
       <div className="w-full max-w-md bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden">
 
-        {/* 1. TOP HEADER (CLEAN & SECURE - NO DISPATCHER BACKDOOR) */}
+        {/* 1. TOP HEADER */}
         <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center space-x-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
@@ -335,8 +402,10 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             </div>
             <div className="min-w-0">
               <h1 className="font-extrabold text-sm tracking-tight text-white truncate">{currentDriver.name}</h1>
-              <p className="text-[10px] text-slate-400 font-medium truncate">
-                {currentDriver.vehicleType} • {currentDriver.licensePlate}
+              <p className="text-[10px] text-slate-400 font-medium truncate flex items-center gap-1">
+                <span>{currentDriver.vehicleType}</span>
+                <span className="text-slate-500">•</span>
+                <span className="font-bold text-indigo-400">{driverCapacity} Seats</span>
               </p>
             </div>
           </div>
@@ -354,10 +423,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
               <span>{isOnline ? 'Online' : 'Offline'}</span>
             </button>
 
-            {/* SECURE LOGOUT ONLY - NO DISPATCHER SWITCHER */}
             <button
               onClick={onLogout}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -398,15 +466,29 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         </section>
 
         {/* MAIN BODY CONTAINER */}
-        <main className="flex-1 overflow-y-auto px-4 py-4 pb-28 space-y-4">
+        <main className="flex-1 overflow-y-auto px-4 py-4 pb-28 space-y-3.5">
 
           {/* TAB 1: AVAILABLE JOBS FEED */}
           {activeTab === 'available' && (
-            <section className="space-y-4 animate-fadeIn">
+            <section className="space-y-3.5 animate-fadeIn">
+              
+              {/* VEHICLE CAPACITY FILTER BANNER */}
+              <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-2.5 flex items-center justify-between text-xs">
+                <div className="flex items-center space-x-2 text-indigo-300">
+                  <Filter className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span>Kapasitas Anda: <strong>{driverCapacity} Kursi ({currentDriver.vehicleType})</strong></span>
+                </div>
+                {hiddenDueToCapacityCount > 0 && (
+                  <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-mono">
+                    {hiddenDueToCapacityCount} hidden (too big)
+                  </span>
+                )}
+              </div>
+
               <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-base font-bold text-white tracking-tight">Available Airport Jobs</h2>
-                  <p className="text-xs text-slate-400">Claim to assign to {currentDriver.name}</p>
+                  <p className="text-xs text-slate-400">Showing rides matching your car capacity</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-slate-800 text-slate-300 rounded-full border border-slate-700">
                   {filteredAvailableJobs.length} Rides
@@ -465,12 +547,17 @@ export default function DriverApp({ jobs, auth, onLogout }) {
 
               {/* AVAILABLE JOB CARDS LIST */}
               {isOnline && (
-                <div className="space-y-3.5">
+                <div className="space-y-3">
                   {filteredAvailableJobs.length === 0 ? (
-                    <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800">
-                      <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                      <h3 className="text-sm font-bold text-slate-300">No available jobs right now</h3>
-                      <p className="text-xs text-slate-500 mt-1">Waiting for dispatch to broadcast new transfers.</p>
+                    <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800 space-y-2">
+                      <Briefcase className="w-8 h-8 text-slate-600 mx-auto" />
+                      <h3 className="text-sm font-bold text-slate-300">No matching jobs for your vehicle</h3>
+                      <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                        {hiddenDueToCapacityCount > 0 
+                          ? `Ada ${hiddenDueToCapacityCount} order yang butuh kendaraan lebih besar (kapasitas di atas ${driverCapacity} kursi).`
+                          : 'Belum ada order transfer bandara yang tersedia saat ini.'
+                        }
+                      </p>
                     </div>
                   ) : (
                     filteredAvailableJobs.map((job) => (
@@ -499,10 +586,17 @@ export default function DriverApp({ jobs, auth, onLogout }) {
 
                         {/* Passenger Info & Flight Badge */}
                         <div>
-                          <div className="font-bold text-white text-sm flex items-center gap-1.5">
-                            <User className="w-4 h-4 text-indigo-400 shrink-0" />
-                            <span>{job.passengerName}</span>
-                            <span className="text-slate-400 font-normal text-xs">({job.passengersCount} pax)</span>
+                          <div className="font-bold text-white text-sm flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                              <User className="w-4 h-4 text-indigo-400 shrink-0" />
+                              <span>{job.passengerName}</span>
+                            </div>
+                            
+                            {/* Capacity Badge */}
+                            <span className="px-2 py-0.5 bg-slate-900 border border-slate-700 text-indigo-300 rounded text-[10px] font-bold flex items-center gap-1">
+                              <Users className="w-3 h-3 text-indigo-400" />
+                              <span>{job.passengersCount || 2} Pax</span>
+                            </span>
                           </div>
 
                           {job.flightNumber && (

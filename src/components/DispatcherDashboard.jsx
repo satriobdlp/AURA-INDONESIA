@@ -736,12 +736,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     onChange={(e) => setDriverForm({ ...driverForm, vehicleType: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
                   >
+                    <option value="Avanza / Calya (4-Seater)">Avanza / Calya (4-Seater)</option>
+                    <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
+                    <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
                     <option value="Innova Reborn (7-Seater)">Innova Reborn (7-Seater)</option>
                     <option value="Innova Zenix (7-Seater)">Innova Zenix (7-Seater)</option>
                     <option value="HiAce Executive (11-Seater)">HiAce Executive (11-Seater)</option>
+                    <option value="HiAce Minibus (12-Seater)">HiAce Minibus (12-Seater)</option>
                     <option value="HiAce Commuter (14-Seater)">HiAce Commuter (14-Seater)</option>
-                    <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
-                    <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
                   </select>
                 </div>
 
@@ -876,12 +878,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     onChange={(e) => setNewJobForm({ ...newJobForm, vehicleType: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
                   >
+                    <option value="Avanza / Calya (4-Seater)">Avanza / Calya (4-Seater)</option>
+                    <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
+                    <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
                     <option value="Innova Reborn (7-Seater)">Innova Reborn (7-Seater)</option>
                     <option value="Innova Zenix (7-Seater)">Innova Zenix (7-Seater)</option>
                     <option value="HiAce Executive (11-Seater)">HiAce Executive (11-Seater)</option>
+                    <option value="HiAce Minibus (12-Seater)">HiAce Minibus (12-Seater)</option>
                     <option value="HiAce Commuter (14-Seater)">HiAce Commuter (14-Seater)</option>
-                    <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
-                    <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
                   </select>
                 </div>
               </div>

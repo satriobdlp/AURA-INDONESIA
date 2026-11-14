@@ -12,7 +12,7 @@ export const DRIVER_ROSTER = [
     name: 'Pak Agus Prasetyo', 
     phone: '081198765432', 
     pin: '1234', 
-    vehicleType: 'HiAce Executive (11-Seater)', 
+    vehicleType: 'HiAce Minibus (12-Seater)', 
     licensePlate: 'L 5678 CD' 
   },
   { 
@@ -20,8 +20,16 @@ export const DRIVER_ROSTER = [
     name: 'Pak Wayan Made', 
     phone: '081322114455', 
     pin: '1234', 
-    vehicleType: 'Avanza Veloz (5-Seater)', 
+    vehicleType: 'Avanza / Sedan (4-Seater)', 
     licensePlate: 'DK 9012 EF' 
+  },
+  {
+    id: 'DRV-04',
+    name: 'Pak Ketut Suardana',
+    phone: '081999887766',
+    pin: '1234',
+    vehicleType: 'HiAce Commuter (14-Seater)',
+    licensePlate: 'DK 4433 GH'
   }
 ];
 
