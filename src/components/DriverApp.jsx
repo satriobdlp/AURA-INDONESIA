@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Car, 
   Plane, 
@@ -21,7 +21,13 @@ import {
   LogOut,
   Sun,
   Moon,
-  AlertTriangle
+  AlertTriangle,
+  Volume2,
+  VolumeX,
+  KeyRound,
+  Wallet,
+  DollarSign,
+  AlertCircle
 } from 'lucide-react';
 import { 
   doc, 
@@ -30,6 +36,7 @@ import {
 } from "firebase/firestore";
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../firebase";
+import { playNotificationChime, playSuccessChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
 
 // HELPER: EXTRACT SEAT CAPACITY FROM VEHICLE STRING
 export const getVehicleCapacity = (vehicleStr = '') => {
@@ -66,13 +73,13 @@ export const isJobCompatibleWithDriver = (job, driverVehicleStr = '') => {
   return true;
 };
 
-export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }) {
+export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, onToggleTheme }) {
   const currentDriver = auth.user;
   const driverCapacity = useMemo(() => getVehicleCapacity(currentDriver.vehicleType), [currentDriver]);
 
   // STATE MANAGEMENT
   const [isOnline, setIsOnline] = useState(true);
-  const [activeTab, setActiveTab] = useState('available'); // 'available' | 'rides'
+  const [activeTab, setActiveTab] = useState('available'); // 'available' | 'rides' | 'history'
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState(null);
@@ -146,6 +153,122 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
       .reduce((sum, j) => sum + (j.payout || 0), 0);
   }, [jobs, currentDriver]);
 
+  // COMPLETED JOBS (RIWAYAT & TOTAL PENGHASILAN)
+  const completedJobs = useMemo(() => {
+    return jobs
+      .filter(j => j.status === 'completed' && j.assignedDriverId === currentDriver.id)
+      .sort((a, b) => (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0));
+  }, [jobs, currentDriver]);
+
+  const allTimeEarnings = useMemo(() => {
+    return completedJobs.reduce((sum, j) => sum + (j.payout || 0), 0);
+  }, [completedJobs]);
+
+  const [historyPeriod, setHistoryPeriod] = useState('all'); // 'all' | 'today' | 'month'
+
+  const filteredHistoryJobs = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+    return completedJobs.filter(job => {
+      const tripTime = job.completedAt || job.createdAt || 0;
+      if (historyPeriod === 'today') {
+        return tripTime >= startOfToday;
+      }
+      if (historyPeriod === 'month') {
+        return tripTime >= startOfMonth;
+      }
+      return true;
+    });
+  }, [completedJobs, historyPeriod]);
+
+  // AUDIO ALERT CONTROLS
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) playNotificationChime();
+    showToast(next ? 'Suara notifikasi aktif' : 'Suara notifikasi dimatikan', 'info');
+  };
+
+  // SOUND ALERT TRIGGER WHEN NEW COMPATIBLE ORDER ARRIVES
+  const prevAvailableJobsCount = useRef(null);
+  useEffect(() => {
+    if (prevAvailableJobsCount.current !== null && filteredAvailableJobs.length > prevAvailableJobsCount.current) {
+      playNotificationChime();
+    }
+    prevAvailableJobsCount.current = filteredAvailableJobs.length;
+  }, [filteredAvailableJobs.length]);
+
+  // CHANGE PIN MANDIRI STATE
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [isSavingPin, setIsSavingPin] = useState(false);
+
+  const handleOpenPinModal = () => {
+    setCurrentPinInput('');
+    setNewPinInput('');
+    setConfirmPinInput('');
+    setPinError('');
+    setIsPinModalOpen(true);
+  };
+
+  const handleSavePin = async (e) => {
+    e.preventDefault();
+    setPinError('');
+
+    if (currentPinInput !== String(currentDriver.pin)) {
+      setPinError('PIN saat ini salah. Silakan periksa kembali.');
+      return;
+    }
+
+    if (!newPinInput || newPinInput.length < 4) {
+      setPinError('PIN baru minimal harus 4 digit angka.');
+      return;
+    }
+
+    if (!/^\d+$/.test(newPinInput)) {
+      setPinError('PIN baru hanya boleh berisi angka.');
+      return;
+    }
+
+    if (newPinInput !== confirmPinInput) {
+      setPinError('Konfirmasi PIN baru tidak cocok.');
+      return;
+    }
+
+    if (newPinInput === currentPinInput) {
+      setPinError('PIN baru tidak boleh sama dengan PIN saat ini.');
+      return;
+    }
+
+    setIsSavingPin(true);
+    try {
+      const driverRef = doc(db, "drivers", currentDriver.id);
+      await updateDoc(driverRef, {
+        pin: newPinInput.trim(),
+        pinUpdatedAt: Date.now()
+      });
+
+      if (onUpdateUser) {
+        onUpdateUser({ pin: newPinInput.trim() });
+      }
+
+      setIsSavingPin(false);
+      setIsPinModalOpen(false);
+      playSuccessChime();
+      showToast('PIN driver berhasil diperbarui! Gunakan PIN ini saat login berikutnya.', 'success');
+    } catch (err) {
+      setIsSavingPin(false);
+      setPinError('Gagal memperbarui PIN: ' + err.message);
+    }
+  };
+
   // FILTERED AVAILABLE JOBS (STRICT VEHICLE CAPACITY MATCHING ENFORCED)
   const filteredAvailableJobs = useMemo(() => {
     return jobs.filter(job => {
@@ -213,6 +336,7 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
         });
       });
 
+      playSuccessChime();
       showToast(`Order ${jobId} berhasil Anda ambil!`, 'success');
       setActiveTab('rides');
     } catch (err) {
@@ -230,8 +354,10 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
       });
 
       if (nextStatus === 'in_transit') {
+        playSuccessChime();
         showToast('Tamu telah di dalam mobil! Perjalanan dimulai.', 'info');
       } else if (nextStatus === 'completed') {
+        playSuccessChime();
         const job = jobs.find(j => j.id === jobId);
         showToast(`Perjalanan selesai! ${formatIDR(job?.payout || 0)} masuk ke pendapatan hari ini.`, 'success');
       }
@@ -378,6 +504,7 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
       });
 
       setPhotoModalJobId(null);
+      playSuccessChime();
       showToast('Check-in bandara berhasil diverifikasi & dikirim ke pusat!', 'success');
     } catch (err) {
       showToast('Error check-in: ' + err.message, 'info');
@@ -460,7 +587,7 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
             {/* ONLINE / OFFLINE TOGGLE */}
             <button
               onClick={toggleOnline}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
+              className={`px-2 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
                 isOnline
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -468,6 +595,26 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
             >
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
               <span>{isOnline ? 'Aktif' : 'Nonaktif'}</span>
+            </button>
+
+            {/* SOUND TOGGLE */}
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
+              title={soundOn ? 'Suara Notifikasi: Aktif' : 'Suara Notifikasi: Dimatikan'}
+            >
+              {soundOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+            </button>
+
+            {/* GANTI PIN BUTTON */}
+            <button
+              type="button"
+              onClick={handleOpenPinModal}
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
+              title="Ganti PIN Driver"
+            >
+              <KeyRound className="w-4 h-4 text-indigo-400" />
             </button>
 
             {/* THEME TOGGLE BUTTON */}
@@ -515,7 +662,11 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
             <div className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">ORDER SAYA</div>
             <div className="text-lg font-extrabold text-indigo-300 mt-0.5">{activeCount}</div>
           </div>
-          <div className="bg-slate-800/40 p-2 rounded-xl border border-slate-800/80">
+          <div 
+            onClick={() => setActiveTab('history')}
+            className="bg-slate-800/40 p-2 rounded-xl border border-slate-800/80 cursor-pointer hover:bg-slate-800/60 active:scale-95 transition"
+            title="Buka Rekap Riwayat & Gaji"
+          >
             <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">TOTAL HARI INI</div>
             <div className="text-sm font-extrabold text-emerald-400 mt-0.5 tracking-tight truncate">
               {formatIDR(todayEarnings)}
@@ -916,10 +1067,148 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
             </section>
           )}
 
+          {/* TAB 3: EARNINGS & TRIP HISTORY */}
+          {activeTab === 'history' && (
+            <section className="space-y-4 animate-fadeIn">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h2 className="text-base font-bold text-white tracking-tight">Riwayat & Penghasilan</h2>
+                  <p className="text-xs text-slate-400">Rekap pendapatan armada {currentDriver.name}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenPinModal}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700/80 flex items-center gap-1.5 transition active:scale-95"
+                  title="Ganti PIN Akun Driver"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Ganti PIN</span>
+                </button>
+              </div>
+
+              {/* EARNINGS SUMMARY CARDS */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/40 p-3.5 rounded-2xl">
+                  <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                    <Wallet className="w-3.5 h-3.5" /> HARI INI
+                  </div>
+                  <div className="text-lg font-black text-white mt-1 truncate">
+                    {formatIDR(todayEarnings)}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    {completedJobs.filter(j => {
+                      const now = new Date();
+                      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                      return (j.completedAt || j.createdAt || 0) >= startOfToday;
+                    }).length} perjalanan selesai
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-br from-indigo-950/60 to-slate-900 border border-indigo-500/40 p-3.5 rounded-2xl">
+                  <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
+                    <DollarSign className="w-3.5 h-3.5" /> TOTAL OMSET
+                  </div>
+                  <div className="text-lg font-black text-white mt-1 truncate">
+                    {formatIDR(allTimeEarnings)}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    {completedJobs.length} total perjalanan
+                  </div>
+                </div>
+              </div>
+
+              {/* FILTER PERIOD PILLS */}
+              <div className="flex space-x-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+                {[
+                  { id: 'all', label: `Semua (${completedJobs.length})` },
+                  { id: 'today', label: 'Hari Ini' },
+                  { id: 'month', label: 'Bulan Ini' }
+                ].map(tab => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setHistoryPeriod(tab.id)}
+                    className={`flex-1 py-1.5 rounded-lg text-center transition ${
+                      historyPeriod === tab.id
+                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* COMPLETED JOBS LIST */}
+              {filteredHistoryJobs.length === 0 ? (
+                <div className="text-center py-12 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800 space-y-2">
+                  <Clock className="w-8 h-8 text-slate-600 mx-auto" />
+                  <h3 className="text-sm font-bold text-slate-300">Belum ada riwayat perjalanan</h3>
+                  <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                    Perjalanan yang telah Anda selesaikan akan otomatis tercatat dan tersimpan rapi di sini.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredHistoryJobs.map((job) => (
+                    <div
+                      key={job.id}
+                      className="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-3.5 space-y-2.5 shadow-sm"
+                    >
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <div className="flex items-center space-x-1.5">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              SELESAI ✓
+                            </span>
+                            <span className="text-[11px] text-slate-400 font-mono">{job.id}</span>
+                          </div>
+                          <div className="text-xs font-bold text-white mt-1">
+                            {job.passengerName} ({job.passengersCount} pax)
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-sm font-black text-emerald-400">
+                            {formatIDR(job.payout)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {job.time || 'Selesai'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-900/60 p-2 rounded-xl space-y-1 text-xs border border-slate-800/60">
+                        <div className="flex items-start gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 mt-1 shrink-0"></span>
+                          <span className="text-slate-400 text-[11px]">{job.pickupLocation}</span>
+                        </div>
+                        <div className="flex items-start gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1 shrink-0"></span>
+                          <span className="text-slate-200 text-[11px] font-medium">{job.dropoffLocation}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/80">
+                        <div className="flex items-center gap-1">
+                          <Plane className="w-3 h-3 text-indigo-400" />
+                          <span>{job.flightNumber || 'Penerbangan Reguler'}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Car className="w-3 h-3 text-slate-500" />
+                          <span>{job.vehicleType}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
         </main>
 
         {/* BOTTOM NAVIGATION BAR */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/90 z-40 px-3 py-2 grid grid-cols-2 gap-2">
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/90 z-40 px-3 py-2 grid grid-cols-3 gap-1.5">
           <button
             onClick={() => setActiveTab('available')}
             className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${
@@ -928,8 +1217,8 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Briefcase className="w-4 h-4 mb-1" />
-            <span className="text-xs">Order Tersedia</span>
+            <Briefcase className="w-4 h-4 mb-0.5" />
+            <span className="text-xs">Tersedia</span>
           </button>
 
           <button
@@ -940,11 +1229,23 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Navigation className="w-4 h-4 mb-1" />
+            <Navigation className="w-4 h-4 mb-0.5" />
             <span className="text-xs">Order Saya</span>
             {activeJobs.length > 0 && (
-              <span className="absolute top-2 right-12 w-2 h-2 bg-indigo-500 rounded-full animate-ping"></span>
+              <span className="absolute top-1.5 right-6 w-2 h-2 bg-indigo-500 rounded-full animate-ping"></span>
             )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${
+              activeTab === 'history'
+                ? 'text-indigo-400 bg-indigo-500/10 font-bold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Wallet className="w-4 h-4 mb-0.5" />
+            <span className="text-xs">Riwayat</span>
           </button>
         </nav>
 
@@ -1114,6 +1415,103 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
                     ) : (
                       <span>Kirim ke Pusat</span>
                     )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* GANTI PIN MANDIRI MODAL */}
+        {isPinModalOpen && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl animate-scaleUp">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-indigo-600/20 text-indigo-400">
+                    <KeyRound className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Ganti PIN Driver</h3>
+                    <p className="text-[10px] text-slate-400">Perbarui PIN keamanan akun Anda</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPinModalOpen(false)}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSavePin} className="space-y-3.5">
+                {pinError && (
+                  <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{pinError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
+                    PIN Saat Ini
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    placeholder="Masukkan PIN saat ini"
+                    value={currentPinInput}
+                    onChange={(e) => setCurrentPinInput(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono tracking-widest"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
+                    PIN Baru (Minimal 4 Angka)
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    placeholder="Contoh: 5678"
+                    value={newPinInput}
+                    onChange={(e) => setNewPinInput(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono tracking-widest"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
+                    Konfirmasi PIN Baru
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={6}
+                    placeholder="Ketik ulang PIN baru"
+                    value={confirmPinInput}
+                    onChange={(e) => setConfirmPinInput(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono tracking-widest"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setIsPinModalOpen(false)}
+                    className="py-2.5 bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold rounded-xl transition"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingPin}
+                    className="py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition disabled:opacity-50"
+                  >
+                    {isSavingPin ? 'Menyimpan...' : 'Simpan PIN Baru'}
                   </button>
                 </div>
               </form>

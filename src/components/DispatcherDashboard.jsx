@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Car, 
   Plane, 
@@ -24,14 +24,28 @@ import {
   Sun,
   Moon,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  Volume2,
+  VolumeX,
+  Download
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { playAlertChime, playNotificationChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
+import { exportBookingsToCSV, exportDriversToCSV } from '../utils/exportCsv';
 
 export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, theme, onToggleTheme }) {
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
   
+  // SOUND NOTIFICATIONS
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) playNotificationChime();
+  };
+
   // BOOKINGS FILTERS & SEARCH
   const [filterStatus, setFilterStatus] = useState('available');
   const [filterCategory, setFilterCategory] = useState('all');
@@ -79,6 +93,24 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
   // CANCELLATION REQUESTS
   const cancellationRequests = jobs.filter(j => j.cancellationRequested);
+
+  // SOUND ALERT: TRIGGER WHEN CANCELLATION REQUEST ARRIVES
+  const prevCancellationCount = useRef(cancellationRequests.length);
+  useEffect(() => {
+    if (cancellationRequests.length > prevCancellationCount.current) {
+      playAlertChime();
+    }
+    prevCancellationCount.current = cancellationRequests.length;
+  }, [cancellationRequests.length]);
+
+  // SOUND ALERT: TRIGGER WHEN NEW BOOKING ARRIVES
+  const prevJobsCount = useRef(jobs.length);
+  useEffect(() => {
+    if (jobs.length > prevJobsCount.current) {
+      playNotificationChime();
+    }
+    prevJobsCount.current = jobs.length;
+  }, [jobs.length]);
 
   // FILTERED BOOKINGS
   const filteredJobs = jobs.filter(job => {
@@ -310,24 +342,58 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 shrink-0">
             {activeMainTab === 'bookings' ? (
-              <button
-                onClick={() => setIsDispatchModalOpen(true)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Order Baru</span>
-              </button>
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => exportBookingsToCSV(filteredJobs, filterStatus)}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                  title="Unduh Laporan Order ke Format CSV / Excel"
+                >
+                  <Download className="w-3.5 h-3.5 text-teal-400" />
+                  <span className="hidden sm:inline">Ekspor CSV</span>
+                </button>
+
+                <button
+                  onClick={() => setIsDispatchModalOpen(true)}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Order Baru</span>
+                </button>
+              </div>
             ) : (
-              <button
-                onClick={openAddDriverModal}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Tambah Driver</span>
-              </button>
+              <div className="flex items-center space-x-1.5">
+                <button
+                  type="button"
+                  onClick={() => exportDriversToCSV(drivers)}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-200 border border-slate-700/80 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                  title="Unduh Daftar Armada Driver ke Format CSV / Excel"
+                >
+                  <Download className="w-3.5 h-3.5 text-teal-400" />
+                  <span className="hidden sm:inline">Ekspor Driver</span>
+                </button>
+
+                <button
+                  onClick={openAddDriverModal}
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Tambah Driver</span>
+                </button>
+              </div>
             )}
+
+            {/* Sound Notification Toggle */}
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition"
+              title={soundOn ? 'Suara Notifikasi: Aktif' : 'Suara Notifikasi: Dimatikan'}
+            >
+              {soundOn ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+            </button>
 
             {/* Theme Toggle Button */}
             <button

@@ -173,6 +173,22 @@ export default function App() {
     localStorage.removeItem('aura_auth_session');
   };
 
+  const handleUpdateUser = (updatedFields) => {
+    setAuth(prev => {
+      if (!prev) return null;
+      const updated = {
+        ...prev,
+        user: { ...prev.user, ...updatedFields }
+      };
+      try {
+        localStorage.setItem('aura_auth_session', JSON.stringify(updated));
+      } catch (e) {
+        console.error(e);
+      }
+      return updated;
+    });
+  };
+
   // 1. NOT LOGGED IN
   if (!auth) {
     return (
@@ -205,6 +221,7 @@ export default function App() {
       jobs={jobs} 
       auth={auth} 
       onLogout={handleLogout} 
+      onUpdateUser={handleUpdateUser}
       theme={theme}
       onToggleTheme={toggleTheme}
     />
