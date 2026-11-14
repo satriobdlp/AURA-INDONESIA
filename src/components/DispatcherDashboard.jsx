@@ -33,7 +33,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
   
   // BOOKINGS FILTERS & SEARCH
-  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('available');
   const [filterCategory, setFilterCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -317,7 +317,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Order Baru</span>
+                <span>Order Baru</span>
               </button>
             ) : (
               <button
@@ -325,7 +325,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>+ Tambah Driver</span>
+                <span>Tambah Driver</span>
               </button>
             )}
 
@@ -363,7 +363,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               }`}
             >
               <Briefcase className="w-3.5 h-3.5" />
-              <span>Order Aktif & Dispatch ({jobs.length})</span>
+              <span>Dispatch Mode ({jobs.length})</span>
             </button>
 
             <button
@@ -375,7 +375,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Manajemen Armada Driver ({drivers.length})</span>
+              <span>Manajemen Driver ({drivers.length})</span>
             </button>
           </div>
         </div>
