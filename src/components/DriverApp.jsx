@@ -760,9 +760,6 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                             <div className="text-base font-extrabold text-emerald-400 tracking-tight">
                               {formatIDR(job.payout)}
                             </div>
-                            <div className="text-[10px] text-slate-400 font-medium">
-                              {job.distance} • ~{job.estDuration}
-                            </div>
                           </div>
                         </div>
 
@@ -785,8 +782,6 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 bg-indigo-950/60 text-indigo-300 border border-indigo-800/50 rounded-lg text-xs font-medium">
                               <Plane className="w-3.5 h-3.5 text-indigo-400" />
                               <span>Penerbangan {job.flightNumber}</span>
-                              <span className="text-slate-500">•</span>
-                              <span className="text-slate-300 text-[11px]">{job.flightStatus}</span>
                             </div>
                           )}
                         </div>

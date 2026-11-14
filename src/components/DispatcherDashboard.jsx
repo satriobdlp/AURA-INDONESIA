@@ -680,8 +680,6 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-950 text-indigo-300 border border-slate-800 rounded text-[11px] font-mono">
                             <Plane className="w-3 h-3 text-indigo-400" />
                             <span>{job.flightNumber}</span>
-                            <span className="text-slate-500">•</span>
-                            <span className="text-slate-400">{job.flightStatus}</span>
                           </div>
                         )}
                       </div>
