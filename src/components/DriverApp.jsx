@@ -16,9 +16,11 @@ import {
   Users, 
   Briefcase, 
   Wifi, 
-  WifiOff,
+  WifiOff, 
   RefreshCw,
-  LogOut
+  LogOut,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { 
   doc, 
@@ -63,7 +65,7 @@ export const isJobCompatibleWithDriver = (job, driverVehicleStr = '') => {
   return true;
 };
 
-export default function DriverApp({ jobs, auth, onLogout }) {
+export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }) {
   const currentDriver = auth.user;
   const driverCapacity = useMemo(() => getVehicleCapacity(currentDriver.vehicleType), [currentDriver]);
 
@@ -109,6 +111,13 @@ export default function DriverApp({ jobs, auth, onLogout }) {
     }).format(amount);
   };
 
+  // ONLINE/OFFLINE TOGGLE
+  const toggleOnline = () => {
+    const nextStatus = !isOnline;
+    setIsOnline(nextStatus);
+    showToast(nextStatus ? 'Status Anda sekarang Aktif' : 'Status Anda sekarang Nonaktif', 'info');
+  };
+
   // METRICS DERIVED DATA (FILTERED BY DRIVER VEHICLE COMPATIBILITY)
   const availableCount = useMemo(() => {
     return jobs.filter(j => 
@@ -120,7 +129,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
   const activeCount = useMemo(() => {
     return jobs.filter(j => 
       ['accepted', 'arrived', 'in_transit'].includes(j.status) && 
-      (j.assignedDriverId === currentDriver.id || !j.assignedDriverId)
+      j.assignedDriverId === currentDriver.id
     ).length;
   }, [jobs, currentDriver]);
 
@@ -160,22 +169,12 @@ export default function DriverApp({ jobs, auth, onLogout }) {
   // ACTIVE RIDES LIST (Filtered for current driver)
   const activeJobs = useMemo(() => {
     return jobs.filter(j => 
-      ['accepted', 'arrived', 'in_transit'].includes(j.status) &&
-      (j.assignedDriverId === currentDriver.id || !j.assignedDriverId)
+      ['accepted', 'arrived', 'in_transit'].includes(j.status) && 
+      j.assignedDriverId === currentDriver.id
     );
   }, [jobs, currentDriver]);
 
-  // ACTION HANDLERS
-  const toggleOnline = () => {
-    const nextState = !isOnline;
-    setIsOnline(nextState);
-    showToast(
-      nextState ? `${currentDriver.name} Online` : 'Status: Offline',
-      nextState ? 'success' : 'info'
-    );
-  };
-
-  // ATOMIC JOB CLAIM VIA FIRESTORE TRANSACTION (FIRST-TO-CLAIM WINS)
+  // TAKE JOB HANDLER (ATOMIC FIRESTORE TRANSACTION)
   const handleTakeJob = async (jobId) => {
     try {
       const jobRef = doc(db, "bookings", jobId);
@@ -183,17 +182,17 @@ export default function DriverApp({ jobs, auth, onLogout }) {
       await runTransaction(db, async (transaction) => {
         const jobDoc = await transaction.get(jobRef);
         if (!jobDoc.exists()) {
-          throw new Error("Job no longer exists!");
+          throw new Error("Order sudah tidak tersedia!");
         }
 
         const data = jobDoc.data();
         if (data.status !== 'available') {
-          throw new Error(`Job was just claimed by another driver!`);
+          throw new Error("Order baru saja diambil oleh driver lain!");
         }
 
         // Additional server-side capacity check
         if (!isJobCompatibleWithDriver(data, currentDriver.vehicleType)) {
-          throw new Error(`Kapasitas mobil Anda tidak mencukupi untuk order ini.`);
+          throw new Error("Kapasitas mobil Anda tidak mencukupi untuk order ini.");
         }
 
         // Atomic assignment to current driver
@@ -207,7 +206,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         });
       });
 
-      showToast(`Job ${jobId} successfully claimed!`, 'success');
+      showToast(`Order ${jobId} berhasil Anda ambil!`, 'success');
       setActiveTab('rides');
     } catch (err) {
       showToast(err.message, 'info');
@@ -224,13 +223,13 @@ export default function DriverApp({ jobs, auth, onLogout }) {
       });
 
       if (nextStatus === 'in_transit') {
-        showToast('Passengers onboard! Ride is now in transit.', 'info');
+        showToast('Tamu telah di dalam mobil! Perjalanan dimulai.', 'info');
       } else if (nextStatus === 'completed') {
         const job = jobs.find(j => j.id === jobId);
-        showToast(`Ride completed! ${formatIDR(job?.payout || 0)} added to Today's Pay.`, 'success');
+        showToast(`Perjalanan selesai! ${formatIDR(job?.payout || 0)} masuk ke pendapatan hari ini.`, 'success');
       }
     } catch (err) {
-      showToast("Update failed: " + err.message, 'info');
+      showToast("Gagal memperbarui status: " + err.message, 'info');
     }
   };
 
@@ -259,24 +258,24 @@ export default function DriverApp({ jobs, auth, onLogout }) {
     
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('AIRPORT CHECK-IN PROOF', 45, 62);
+    ctx.fillText('BUKTI CHECK-IN BANDARA', 45, 62);
 
     ctx.fillStyle = '#a5b4fc';
     ctx.font = '12px monospace';
     ctx.fillText(`DRIVER: ${currentDriver.name}`, 45, 90);
-    ctx.fillText('GPS: JUANDA T1 ARRIVALS (-7.3797, 112.7876)', 45, 112);
-    ctx.fillText(`TIMESTAMP: ${currentTime}`, 45, 134);
+    ctx.fillText('GPS: BANDARA JUANDA T1 (-7.3797, 112.7876)', 45, 112);
+    ctx.fillText(`WAKTU: ${currentTime}`, 45, 134);
 
     // Watermark tag
     ctx.fillStyle = '#10b981';
     ctx.fillRect(30, 190, 340, 40);
     ctx.fillStyle = '#064e3b';
     ctx.font = 'bold 13px monospace';
-    ctx.fillText('✓ GPS & VISUAL PROOF VERIFIED', 50, 215);
+    ctx.fillText('✓ GPS & BUKTI VISUAL TERVERIFIKASI', 50, 215);
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
     setCapturedPhoto(dataUrl);
-    showToast('Photo proof captured with GPS watermark.', 'info');
+    showToast('Foto simulasi berhasil diambil dengan watermark GPS.', 'info');
   };
 
   // AUTO-COMPRESS AND WATERMARK REAL CAMERA UPLOADS
@@ -284,7 +283,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
     const file = e.target.files[0];
     if (!file) return;
 
-    showToast('Compressing photo for instant upload...', 'info');
+    showToast('Mengompresi foto agar proses unggah cepat...', 'info');
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -323,7 +322,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         // Export lightweight 30-40KB JPEG
         const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
         setCapturedPhoto(compressedDataUrl);
-        showToast('Photo ready for verification.', 'info');
+        showToast('Foto siap dikirim untuk verifikasi.', 'info');
       };
       img.src = event.target.result;
     };
@@ -372,9 +371,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
       });
 
       setPhotoModalJobId(null);
-      showToast('Airport check-in verified & transmitted!', 'success');
+      showToast('Check-in bandara berhasil diverifikasi & dikirim ke pusat!', 'success');
     } catch (err) {
-      showToast('Check-in error: ' + err.message, 'info');
+      showToast('Error check-in: ' + err.message, 'info');
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -396,12 +395,13 @@ export default function DriverApp({ jobs, auth, onLogout }) {
               <p className="text-[10px] text-slate-400 font-medium truncate flex items-center gap-1">
                 <span>{currentDriver.vehicleType}</span>
                 <span className="text-slate-500">•</span>
-                <span className="font-bold text-indigo-400">{driverCapacity} Seats</span>
+                <span className="font-bold text-indigo-400">{driverCapacity} Kursi</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 shrink-0">
+            {/* ONLINE / OFFLINE TOGGLE */}
             <button
               onClick={toggleOnline}
               className={`px-2.5 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
@@ -411,13 +411,24 @@ export default function DriverApp({ jobs, auth, onLogout }) {
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
-              <span>{isOnline ? 'Online' : 'Offline'}</span>
+              <span>{isOnline ? 'Aktif' : 'Nonaktif'}</span>
             </button>
 
+            {/* THEME TOGGLE BUTTON */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700 transition"
+              title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
+            >
+              {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+            </button>
+
+            {/* LOGOUT */}
             <button
               onClick={onLogout}
               className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
-              title="Sign Out"
+              title="Keluar Akun"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -441,15 +452,15 @@ export default function DriverApp({ jobs, auth, onLogout }) {
         {/* 2. THREE SUMMARY METRICS CARDS */}
         <section className="bg-slate-900/60 border-b border-slate-800/80 px-4 py-3 grid grid-cols-3 gap-2 text-center">
           <div className="bg-slate-800/40 p-2 rounded-xl border border-slate-800/80">
-            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">AVAILABLE</div>
+            <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">ORDER TERSEDIA</div>
             <div className="text-lg font-extrabold text-white mt-0.5">{availableCount}</div>
           </div>
           <div className="bg-slate-800/40 p-2 rounded-xl border border-slate-800/80">
-            <div className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">MY ACTIVE</div>
+            <div className="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">ORDER SAYA</div>
             <div className="text-lg font-extrabold text-indigo-300 mt-0.5">{activeCount}</div>
           </div>
           <div className="bg-slate-800/40 p-2 rounded-xl border border-slate-800/80">
-            <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">MY PAY TODAY</div>
+            <div className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">TOTAL HARI INI</div>
             <div className="text-sm font-extrabold text-emerald-400 mt-0.5 tracking-tight truncate">
               {formatIDR(todayEarnings)}
             </div>
@@ -464,11 +475,11 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             <section className="space-y-3.5 animate-fadeIn">
               <div className="flex justify-between items-center">
                 <div>
-                  <h2 className="text-base font-bold text-white tracking-tight">Available Airport Jobs</h2>
-                  <p className="text-xs text-slate-400">Claim to assign to {currentDriver.name}</p>
+                  <h2 className="text-base font-bold text-white tracking-tight">Order Bandara Tersedia</h2>
+                  <p className="text-xs text-slate-400">Ketuk untuk mengambil order atas nama {currentDriver.name}</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-slate-800 text-slate-300 rounded-full border border-slate-700">
-                  {filteredAvailableJobs.length} Rides
+                  {filteredAvailableJobs.length} Order
                 </span>
               </div>
 
@@ -480,7 +491,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search airport, passenger, flight #..."
+                    placeholder="Cari bandara, nama tamu, no penerbangan..."
                     className="w-full bg-slate-800/70 border border-slate-700/80 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition shadow-inner"
                   />
                 </div>
@@ -489,7 +500,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                 <div className="flex space-x-2 overflow-x-auto pb-1 no-scrollbar">
                   {['All', 'Juanda SUB', 'Ngurah Rai DPS'].map((cat) => {
                     const isActive = selectedCategory === cat;
-                    const label = cat === 'All' ? 'All Airports' : cat === 'Juanda SUB' ? 'Juanda (SUB)' : 'Ngurah Rai (DPS)';
+                    const label = cat === 'All' ? 'Semua Bandara' : cat === 'Juanda SUB' ? 'Juanda (SUB)' : 'Ngurah Rai (DPS)';
                     return (
                       <button
                         key={cat}
@@ -511,13 +522,13 @@ export default function DriverApp({ jobs, auth, onLogout }) {
               {!isOnline && (
                 <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800">
                   <WifiOff className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-                  <h3 className="text-sm font-bold text-slate-300">You are currently offline</h3>
-                  <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Toggle status to "Online" in header to view available jobs.</p>
+                  <h3 className="text-sm font-bold text-slate-300">Status Anda Sedang Nonaktif</h3>
+                  <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Tekan tombol status menjadi "Aktif" di atas untuk melihat order yang tersedia.</p>
                   <button
                     onClick={toggleOnline}
                     className="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-lg shadow-indigo-600/30"
                   >
-                    Go Online Now
+                    Aktifkan Sekarang
                   </button>
                 </div>
               )}
@@ -576,7 +587,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                           {job.flightNumber && (
                             <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 bg-indigo-950/60 text-indigo-300 border border-indigo-800/50 rounded-lg text-xs font-medium">
                               <Plane className="w-3.5 h-3.5 text-indigo-400" />
-                              <span>Flight {job.flightNumber}</span>
+                              <span>Penerbangan {job.flightNumber}</span>
                               <span className="text-slate-500">•</span>
                               <span className="text-slate-300 text-[11px]">{job.flightStatus}</span>
                             </div>
@@ -588,10 +599,10 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                           <div className="flex items-start space-x-2.5">
                             <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 mt-1 shrink-0 ring-4 ring-indigo-500/20"></div>
                             <div>
-                              <div className="text-[9px] uppercase font-bold text-slate-400">PICKUP LOCATION</div>
+                              <div className="text-[9px] uppercase font-bold text-slate-400">TITIK PENJEMPUTAN</div>
                               <div className="text-slate-100 font-semibold">{job.pickupLocation}</div>
                               <div className="text-[10px] text-indigo-400 flex items-center gap-1 mt-0.5">
-                                <Clock className="w-3 h-3" /> Scheduled: {job.time}
+                                <Clock className="w-3 h-3" /> Jadwal: {job.time}
                               </div>
                             </div>
                           </div>
@@ -601,7 +612,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                           <div className="flex items-start space-x-2.5">
                             <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1 shrink-0 ring-4 ring-emerald-500/20"></div>
                             <div>
-                              <div className="text-[9px] uppercase font-bold text-slate-400">DESTINATION DROP-OFF</div>
+                              <div className="text-[9px] uppercase font-bold text-slate-400">LOKASI TUJUAN PENGANTARAN</div>
                               <div className="text-slate-100 font-semibold">{job.dropoffLocation}</div>
                             </div>
                           </div>
@@ -618,7 +629,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                             onClick={() => handleTakeJob(job.id)}
                             className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
                           >
-                            <span>Take Job</span>
+                            <span>Ambil Order Ini</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -635,26 +646,26 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             <section className="space-y-4 animate-fadeIn">
               <div className="flex justify-between items-center">
                 <div>
-                  <h2 className="text-base font-bold text-white tracking-tight">My Assigned Rides</h2>
-                  <p className="text-xs text-slate-400">Active rides assigned to you</p>
+                  <h2 className="text-base font-bold text-white tracking-tight">Perjalanan Aktif Saya</h2>
+                  <p className="text-xs text-slate-400">Order aktif yang sedang Anda jalankan</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-500/20 text-indigo-300 rounded-full border border-indigo-500/30">
-                  {activeJobs.length} Active
+                  {activeJobs.length} Aktif
                 </span>
               </div>
 
               {activeJobs.length === 0 ? (
                 <div className="text-center py-14 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800">
                   <Navigation className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-                  <h3 className="text-base font-bold text-slate-200">No active rides</h3>
+                  <h3 className="text-base font-bold text-slate-200">Belum Ada Perjalanan Aktif</h3>
                   <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                    Head over to "Available Jobs" to claim an assigned transport request.
+                    Buka tab "Order Tersedia" untuk mengambil order transfer bandara.
                   </p>
                   <button
                     onClick={() => setActiveTab('available')}
                     className="mt-4 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-lg shadow-indigo-600/30"
                   >
-                    Browse Available Jobs
+                    Lihat Order Tersedia
                   </button>
                 </div>
               ) : (
@@ -672,9 +683,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                             <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                           </span>
                           <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
-                            {job.status === 'accepted' && 'Assigned • En Route to Pickup'}
-                            {job.status === 'arrived' && 'Airport Check-In Verified'}
-                            {job.status === 'in_transit' && 'Guests On-Board • In Transit'}
+                            {job.status === 'accepted' && 'Driver Menuju Titik Jemput'}
+                            {job.status === 'arrived' && 'Tiba di Bandara • Terverifikasi'}
+                            {job.status === 'in_transit' && 'Tamu Di Dalam Mobil • Perjalanan'}
                           </span>
                         </div>
                         <span className="text-xs font-mono font-bold text-slate-300">{job.id}</span>
@@ -683,33 +694,47 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                       {/* Passenger Contact Bar */}
                       <div className="flex items-center justify-between bg-slate-950/70 p-3 rounded-xl border border-slate-800">
                         <div>
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Passenger</div>
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Nama Tamu</div>
                           <div className="font-bold text-white text-sm">{job.passengerName}</div>
                           <div className="text-[11px] text-slate-400">{job.passengersCount} Pax • {job.vehicleType}</div>
                         </div>
 
-                        <a
-                          href={`tel:${job.phone}`}
-                          className="p-3 bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600/30 rounded-xl border border-indigo-500/30 transition flex items-center justify-center"
-                        >
-                          <Phone className="w-4 h-4" />
-                        </a>
+                        <div className="flex items-center gap-1.5">
+                          {job.phone && (
+                            <a
+                              href={`https://wa.me/${job.phone.replace(/\D/g, '')}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-3 py-2 bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 rounded-xl border border-emerald-500/30 transition text-xs font-bold flex items-center gap-1"
+                              title="Chat WhatsApp Tamu"
+                            >
+                              WA
+                            </a>
+                          )}
+                          <a
+                            href={`tel:${job.phone}`}
+                            className="p-2.5 bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600/30 rounded-xl border border-indigo-500/30 transition flex items-center justify-center"
+                            title="Telepon Tamu"
+                          >
+                            <Phone className="w-4 h-4" />
+                          </a>
+                        </div>
                       </div>
 
                       {/* Photo Verification Badge if Arrived */}
                       {job.checkinPhoto && (
                         <div className="bg-emerald-950/40 border border-emerald-800/40 rounded-xl p-2.5 flex items-center justify-between">
                           <div className="flex items-center space-x-2.5">
-                            <img src={job.checkinPhoto} className="w-10 h-10 object-cover rounded-lg border border-emerald-500/40" alt="Check-in proof" />
+                            <img src={job.checkinPhoto} className="w-10 h-10 object-cover rounded-lg border border-emerald-500/40" alt="Bukti Check-in" />
                             <div>
                               <div className="text-xs font-bold text-emerald-300 flex items-center gap-1">
-                                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Airport Check-in Logged
+                                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Check-In Bandara Tercatat
                               </div>
-                              <div className="text-[10px] font-mono text-slate-400">Timestamp: {job.checkinTime}</div>
+                              <div className="text-[10px] font-mono text-slate-400">Waktu: {job.checkinTime}</div>
                             </div>
                           </div>
                           <span className="text-[9px] bg-emerald-900/60 text-emerald-300 px-2 py-1 rounded font-mono">
-                            Verified
+                            Terverifikasi
                           </span>
                         </div>
                       )}
@@ -719,7 +744,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                         <div className="flex items-start space-x-2">
                           <MapPin className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
                           <div>
-                            <div className="text-[9px] text-slate-400 uppercase font-bold">Pickup Location</div>
+                            <div className="text-[9px] text-slate-400 uppercase font-bold">Titik Penjemputan</div>
                             <div className="text-slate-100 font-medium">{job.pickupLocation}</div>
                           </div>
                         </div>
@@ -727,7 +752,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                         <div className="flex items-start space-x-2">
                           <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                           <div>
-                            <div className="text-[9px] text-slate-400 uppercase font-bold">Drop-off Destination</div>
+                            <div className="text-[9px] text-slate-400 uppercase font-bold">Lokasi Pengantaran</div>
                             <div className="text-slate-100 font-medium">{job.dropoffLocation}</div>
                           </div>
                         </div>
@@ -735,23 +760,23 @@ export default function DriverApp({ jobs, auth, onLogout }) {
 
                       {/* Progressive Workflow Buttons */}
                       <div className="pt-2 border-t border-slate-800/80 space-y-2">
-                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ride Workflow Status</div>
+                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status Tahapan Perjalanan</div>
                         
                         <div className="grid grid-cols-3 gap-1.5 mb-2 text-center">
                           <div className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition ${
                             job.status === 'accepted' ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-950 text-slate-500 border-slate-800'
                           }`}>
-                            1. Dispatched
+                            1. Ditugaskan
                           </div>
                           <div className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition ${
                             job.status === 'arrived' ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-950 text-slate-500 border-slate-800'
                           }`}>
-                            2. Checked In
+                            2. Tiba Bandara
                           </div>
                           <div className={`py-1.5 px-1 rounded-lg text-[10px] font-bold border transition ${
                             job.status === 'in_transit' ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-950 text-slate-500 border-slate-800'
                           }`}>
-                            3. In Transit
+                            3. Perjalanan
                           </div>
                         </div>
 
@@ -763,7 +788,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                               className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2 transition active:scale-95"
                             >
                               <Camera className="w-4 h-4" />
-                              <span>Check-In at Airport (Photo Proof)</span>
+                              <span>Check-In di Bandara (Foto Bukti)</span>
                             </button>
                           </div>
                         )}
@@ -775,7 +800,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                             className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2 transition active:scale-95"
                           >
                             <Users className="w-4 h-4" />
-                            <span>Passengers On-Board (Start Transit)</span>
+                            <span>Tamu Sudah Naik (Mulai Perjalanan)</span>
                           </button>
                         )}
 
@@ -786,7 +811,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                             className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center space-x-2 transition animate-pulse active:scale-95"
                           >
                             <CheckCircle className="w-4 h-4" />
-                            <span>Drop-Off Guests & Complete Ride ({formatIDR(job.payout)})</span>
+                            <span>Tamu Telah Sampai & Selesaikan ({formatIDR(job.payout)})</span>
                           </button>
                         )}
                       </div>
@@ -810,7 +835,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             }`}
           >
             <Briefcase className="w-4 h-4 mb-1" />
-            <span className="text-xs">Available Jobs</span>
+            <span className="text-xs">Order Tersedia</span>
           </button>
 
           <button
@@ -822,7 +847,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             }`}
           >
             <Navigation className="w-4 h-4 mb-1" />
-            <span className="text-xs">My Rides</span>
+            <span className="text-xs">Order Saya</span>
             {activeJobs.length > 0 && (
               <span className="absolute top-2 right-12 w-2 h-2 bg-indigo-500 rounded-full animate-ping"></span>
             )}
@@ -835,9 +860,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
             <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
               <div className="flex justify-between items-center border-b border-slate-800 pb-3">
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Airport Verification</div>
+                  <div className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Verifikasi Bandara</div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Camera className="w-4 h-4 text-indigo-400" /> Check-In Photo Proof
+                    <Camera className="w-4 h-4 text-indigo-400" /> Bukti Foto Check-In
                   </h3>
                 </div>
                 <button
@@ -849,7 +874,7 @@ export default function DriverApp({ jobs, auth, onLogout }) {
               </div>
 
               <p className="text-xs text-slate-300">
-                Snap arrival terminal or passenger nameboard to transmit check-in to dispatch.
+                Ambil foto di area kedatangan atau papan nama tamu sebagai bukti Anda telah standby di bandara.
               </p>
 
               {/* Viewfinder display frame */}
@@ -861,12 +886,12 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                     </div>
                   </div>
                 ) : (
-                  <img src={capturedPhoto} className="absolute inset-0 w-full h-full object-cover z-10" alt="Captured proof" />
+                  <img src={capturedPhoto} className="absolute inset-0 w-full h-full object-cover z-10" alt="Foto Bukti" />
                 )}
 
                 <div className="relative z-20 flex justify-between items-center">
                   <span className="px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-[10px] font-mono text-emerald-400 flex items-center gap-1 border border-emerald-500/30">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> GPS ACTIVE
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> GPS AKTIF
                   </span>
                   <span className="px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-[10px] font-mono text-slate-300 border border-slate-700">
                     {currentTime}
@@ -876,9 +901,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                 <div className="relative z-20 bg-slate-900/90 backdrop-blur-md p-2 rounded-xl border border-slate-700/80 text-[10px] font-mono text-slate-200">
                   <div className="font-bold text-indigo-300 flex items-center gap-1">
                     <MapPin className="w-3 h-3 text-rose-400" />
-                    <span>Juanda Airport Terminal 1 (-7.3797, 112.7876)</span>
+                    <span>Bandara Juanda Terminal 1 (-7.3797, 112.7876)</span>
                   </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Accurate to 4 meters • Driver: {currentDriver.name}</div>
+                  <div className="text-[9px] text-slate-400 mt-0.5">Akurasi GPS 4 meter • Driver: {currentDriver.name}</div>
                 </div>
               </div>
 
@@ -889,11 +914,11 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                   className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>{capturedPhoto ? 'Retake Photo Simulation' : 'Take Simulated Photo Proof'}</span>
+                  <span>{capturedPhoto ? 'Ambil Ulang Simulasi Foto' : 'Ambil Simulasi Foto Bukti'}</span>
                 </button>
 
                 <label className="block text-center cursor-pointer py-1">
-                  <span className="text-[11px] text-indigo-400 hover:text-indigo-300 underline font-medium">Or take photo with phone camera / gallery</span>
+                  <span className="text-[11px] text-indigo-400 hover:text-indigo-300 underline font-medium">Atau ambil foto via kamera HP / galeri</span>
                   <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
                 </label>
 
@@ -909,12 +934,12 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                   {isUploadingPhoto ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Transmitting Check-In to Dispatch...</span>
+                      <span>Mengirim Bukti Check-In ke Pusat...</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      <span>Confirm & Send Check-In to Dispatch</span>
+                      <span>Konfirmasi & Kirim Bukti ke Dispatcher</span>
                     </>
                   )}
                 </button>

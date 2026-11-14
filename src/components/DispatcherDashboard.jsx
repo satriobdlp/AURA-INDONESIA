@@ -20,12 +20,14 @@ import {
   UserPlus,
   Edit2,
   Trash2,
-  Key
+  Key,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
-export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout }) {
+export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, theme, onToggleTheme }) {
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
   
   // BOOKINGS FILTERS & SEARCH
@@ -73,7 +75,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
     }).format(amount);
   };
 
-  // FILTERED JOBS
+  // FILTERED BOOKINGS
   const filteredJobs = jobs.filter(job => {
     const matchesStatus = filterStatus === 'all' || job.status === filterStatus;
     const matchesCategory = filterCategory === 'all' || job.category === filterCategory;
@@ -112,7 +114,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       dropoffLocation: newJobForm.dropoffLocation,
       time: newJobForm.pickupTime,
       flightNumber: newJobForm.flightNumber || 'N/A',
-      flightStatus: newJobForm.flightNumber ? 'Tracking Active' : 'Scheduled',
+      flightStatus: newJobForm.flightNumber ? 'Pelacakan Aktif' : 'Terjadwal',
       vehicleType: newJobForm.vehicleType,
       passengersCount: Number(newJobForm.passengersCount) || 3,
       luggageCount: Number(newJobForm.luggageCount) || 3,
@@ -177,54 +179,70 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   const handleSaveDriver = async (e) => {
     e.preventDefault();
     if (!driverForm.name || !driverForm.phone || !driverForm.licensePlate) {
-      alert('Mohon lengkapi Nama Driver, No. Handphone, dan Plat Nomor.');
+      alert("Mohon lengkapi Nama, No HP, dan Plat Nomor driver.");
       return;
     }
 
     try {
       if (editingDriver) {
-        await updateDoc(doc(db, "drivers", editingDriver.id), {
-          ...driverForm,
+        // Update existing driver
+        const driverRef = doc(db, "drivers", editingDriver.id);
+        await updateDoc(driverRef, {
+          name: driverForm.name,
+          phone: driverForm.phone,
+          pin: driverForm.pin,
+          vehicleType: driverForm.vehicleType,
+          licensePlate: driverForm.licensePlate.toUpperCase(),
+          isActive: driverForm.isActive,
           updatedAt: Date.now()
         });
       } else {
-        const newId = `DRV-${Date.now().toString().slice(-4)}`;
-        await setDoc(doc(db, "drivers", newId), {
-          id: newId,
-          ...driverForm,
+        // Create new driver
+        const newDriverId = `DRV-${Date.now().toString().slice(-4)}`;
+        await setDoc(doc(db, "drivers", newDriverId), {
+          id: newDriverId,
+          name: driverForm.name,
+          phone: driverForm.phone,
+          pin: driverForm.pin,
+          vehicleType: driverForm.vehicleType,
+          licensePlate: driverForm.licensePlate.toUpperCase(),
+          isActive: driverForm.isActive,
           createdAt: Date.now()
         });
       }
+
       setIsDriverModalOpen(false);
     } catch (err) {
-      alert("Gagal menyimpan driver: " + err.message);
+      alert("Gagal menyimpan data driver: " + err.message);
     }
   };
 
   const handleToggleDriverStatus = async (driver) => {
     try {
-      await updateDoc(doc(db, "drivers", driver.id), {
-        isActive: !driver.isActive
+      const nextActive = driver.isActive === false ? true : false;
+      const driverRef = doc(db, "drivers", driver.id);
+      await updateDoc(driverRef, {
+        isActive: nextActive,
+        updatedAt: Date.now()
       });
     } catch (err) {
-      alert("Error: " + err.message);
+      alert("Gagal update status driver: " + err.message);
     }
   };
 
   const handleDeleteDriver = async (driver) => {
-    if (confirm(`Yakin ingin menghapus driver ${driver.name} dari sistem?`)) {
-      try {
-        await deleteDoc(doc(db, "drivers", driver.id));
-      } catch (err) {
-        alert("Gagal menghapus driver: " + err.message);
-      }
+    if (!window.confirm(`Yakin ingin menghapus driver ${driver.name}?`)) return;
+    try {
+      await deleteDoc(doc(db, "drivers", driver.id));
+    } catch (err) {
+      alert("Gagal menghapus driver: " + err.message);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-indigo-500 selection:text-white pb-12">
+    <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-emerald-500 selection:text-white pb-20">
       
-      {/* 1. TOP DISPATCHER NAVIGATION BAR (CLEAN & NON-CROWDED) */}
+      {/* 1. TOP HEADER */}
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           
@@ -235,12 +253,12 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             </div>
             <div className="min-w-0">
               <div className="flex items-center space-x-1.5">
-                <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">Aura Dispatch</span>
+                <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">Aura Dispatch HQ</span>
                 <span className="px-1.5 py-0.5 text-[9px] uppercase font-black bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30">
-                  HQ
+                  PUSAT
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 truncate hidden sm:block">Logged in as {auth.user.name}</p>
+              <p className="text-[10px] text-slate-400 truncate hidden sm:block">Masuk sebagai {auth.user.name}</p>
             </div>
           </div>
 
@@ -252,7 +270,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ New Booking</span>
+                <span>+ Order Baru</span>
               </button>
             ) : (
               <button
@@ -260,15 +278,25 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>+ Add Driver</span>
+                <span>+ Tambah Driver</span>
               </button>
             )}
 
-            {/* Logout Button (No role backdoor) */}
+            {/* Theme Toggle Button */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-300 border border-slate-700/80 transition"
+              title={theme === 'light' ? 'Mode Gelap' : 'Mode Terang'}
+            >
+              {theme === 'light' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-400" />}
+            </button>
+
+            {/* Logout Button */}
             <button
               onClick={onLogout}
-              className="p-1.5 bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700/80 rounded-xl transition"
-              title="Log Out"
+              className="p-2 bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700/80 rounded-xl transition"
+              title="Keluar Akun"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -276,7 +304,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
         </div>
 
-        {/* 2. PROMINENT 2-SEGMENT SWITCHER PILL (ALWAYS VISIBLE & EASY TO TAP) */}
+        {/* 2. PROMINENT 2-SEGMENT SWITCHER PILL */}
         <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-slate-800/60">
           <div className="grid grid-cols-2 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
             <button
@@ -288,7 +316,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               }`}
             >
               <Briefcase className="w-3.5 h-3.5" />
-              <span>Live Orders ({jobs.length})</span>
+              <span>Order Aktif & Dispatch ({jobs.length})</span>
             </button>
 
             <button
@@ -300,7 +328,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Driver Fleet ({drivers.length})</span>
+              <span>Manajemen Armada Driver ({drivers.length})</span>
             </button>
           </div>
         </div>
@@ -318,42 +346,42 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             <section className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
                 <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3" /> WAITING DRIVER
+                  <AlertCircle className="w-3 h-3" /> MENUNGGU DRIVER
                 </div>
                 <div className="text-xl font-black text-white mt-1">{statsAvailable}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Unclaimed rides</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Order belum diambil</div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
                 <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
-                  <Users className="w-3 h-3" /> ACTIVE EN ROUTE
+                  <Users className="w-3 h-3" /> SEDANG BERJALAN
                 </div>
                 <div className="text-xl font-black text-indigo-300 mt-1">{statsActive}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Assigned to drivers</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Ditugaskan ke driver</div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
                 <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3" /> CHECKED IN AT AIRPORT
+                  <CheckCircle className="w-3 h-3" /> TIBA DI BANDARA
                 </div>
                 <div className="text-xl font-black text-emerald-400 mt-1">{statsCheckedIn}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Photo proof verified</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Foto bukti terverifikasi</div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3 text-slate-500" /> COMPLETED TRIPS
+                  <CheckCircle className="w-3 h-3 text-slate-500" /> ORDER SELESAI
                 </div>
                 <div className="text-xl font-black text-slate-300 mt-1">{statsCompleted}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">Done & dropped off</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Tamu telah diantar</div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl col-span-2 sm:col-span-1">
                 <div className="text-[10px] font-bold text-teal-400 uppercase tracking-wider flex items-center gap-1">
-                  <TrendingUp className="w-3 h-3" /> TOTAL VOLUME
+                  <TrendingUp className="w-3 h-3" /> TOTAL OMSET
                 </div>
                 <div className="text-lg font-black text-white mt-1 truncate">{formatIDR(totalVolume)}</div>
-                <div className="text-[10px] text-slate-500 mt-0.5">{jobs.length} total rides</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{jobs.length} total perjalanan</div>
               </div>
             </section>
 
@@ -363,7 +391,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
-                  placeholder="Search passenger, flight #, airport, driver..."
+                  placeholder="Cari nama tamu, no penerbangan, bandara, driver..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
@@ -373,11 +401,11 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto">
                   {[
-                    { id: 'all', label: 'All' },
-                    { id: 'available', label: 'Unclaimed' },
-                    { id: 'arrived', label: 'Checked In 📸' },
-                    { id: 'in_transit', label: 'In Transit' },
-                    { id: 'completed', label: 'Completed' }
+                    { id: 'all', label: 'Semua' },
+                    { id: 'available', label: 'Belum Diambil' },
+                    { id: 'arrived', label: 'Tiba di Bandara 📸' },
+                    { id: 'in_transit', label: 'Dalam Perjalanan' },
+                    { id: 'completed', label: 'Selesai' }
                   ].map(s => (
                     <button
                       key={s.id}
@@ -398,9 +426,9 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                   onChange={(e) => setFilterCategory(e.target.value)}
                   className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="all">All Airports</option>
-                  <option value="Juanda SUB">Juanda (SUB)</option>
-                  <option value="Ngurah Rai DPS">Ngurah Rai (DPS)</option>
+                  <option value="all">Semua Bandara</option>
+                  <option value="Juanda SUB">Bandara Juanda (SUB)</option>
+                  <option value="Ngurah Rai DPS">Bandara Ngurah Rai (DPS)</option>
                 </select>
               </div>
             </div>
@@ -410,8 +438,8 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               {filteredJobs.length === 0 ? (
                 <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
                   <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                  <h3 className="text-sm font-bold text-slate-300">No bookings match filter</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Try resetting filters or tap "+ New Booking".</p>
+                  <h3 className="text-sm font-bold text-slate-300">Tidak ada order yang cocok dengan filter</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Coba reset filter atau tekan tombol "+ Order Baru".</p>
                 </div>
               ) : (
                 filteredJobs.map(job => (
@@ -440,14 +468,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         {job.status === 'available' && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-bold">
                             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-                            Awaiting Driver Claim
+                            Menunggu Driver Mengambil
                           </span>
                         )}
 
                         {job.status === 'accepted' && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
                             <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-                            Assigned • En Route to Airport
+                            Driver Menuju Titik Jemput
                           </span>
                         )}
 
@@ -455,24 +483,24 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           <button
                             onClick={() => setInspectPhotoJob(job)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
-                            title="Click to view photo proof"
+                            title="Klik untuk melihat bukti foto"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>Checked In (View Photo 📸)</span>
+                            <span>Tiba di Bandara (Lihat Foto 📸)</span>
                           </button>
                         )}
 
                         {job.status === 'in_transit' && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-lg text-xs font-bold">
                             <Users className="w-3.5 h-3.5 text-purple-400" />
-                            Guests On-Board • In Transit
+                            Tamu Sudah Naik • Perjalanan
                           </span>
                         )}
 
                         {job.status === 'completed' && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-xs font-bold">
                             <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                            Trip Completed
+                            Perjalanan Selesai
                           </span>
                         )}
                       </div>
@@ -512,12 +540,12 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
                       {job.assignedDriverName ? (
                         <div>
-                          <div className="text-[10px] text-slate-400 uppercase font-bold">Assigned Driver</div>
+                          <div className="text-[10px] text-slate-400 uppercase font-bold">Driver Bertugas</div>
                           <div className="font-bold text-indigo-300">{job.assignedDriverName}</div>
-                          <div className="text-[10px] text-slate-400">{job.assignedVehicle || 'Standard Fleet'}</div>
+                          <div className="text-[10px] text-slate-400">{job.assignedVehicle || 'Armada Standar'}</div>
                         </div>
                       ) : (
-                        <div className="text-slate-500 italic text-[11px]">Unassigned (Broadcast live)</div>
+                        <div className="text-slate-500 italic text-[11px]">Belum diambil (Disiarkan live)</div>
                       )}
 
                       {/* PHOTO AUDIT BUTTON */}
@@ -526,7 +554,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           onClick={() => setInspectPhotoJob(job)}
                           className="p-1 rounded-lg border border-emerald-500/40 hover:border-emerald-400 bg-emerald-950/40 transition group flex items-center gap-1.5"
                         >
-                          <img src={job.checkinPhoto} className="w-8 h-8 object-cover rounded" alt="Audit proof" />
+                          <img src={job.checkinPhoto} className="w-8 h-8 object-cover rounded" alt="Audit foto" />
                           <Eye className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition" />
                         </button>
                       )}
@@ -548,10 +576,10 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               <div>
                 <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
                   <Users className="w-5 h-5 text-indigo-400" />
-                  <span>Driver Fleet Roster</span>
+                  <span>Daftar Armada Driver</span>
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Manage login PINs, vehicles, and duty status
+                  Kelola PIN login, tipe armada kendaraan, dan status on/off duty
                 </p>
               </div>
 
@@ -560,7 +588,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Add Driver</span>
+                <span>+ Tambah Driver</span>
               </button>
             </div>
 
@@ -570,7 +598,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
                   <Users className="w-8 h-8 text-slate-600 mx-auto mb-2" />
                   <h3 className="text-sm font-bold text-slate-300">Belum ada data driver</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">Klik "+ Add Driver" untuk mendaftarkan driver pertama.</p>
+                  <p className="text-xs text-slate-500 mt-0.5">Klik "+ Tambah Driver" untuk mendaftarkan driver pertama.</p>
                 </div>
               ) : (
                 drivers.map(driver => (
@@ -602,7 +630,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                               ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                               : 'bg-slate-800 text-slate-500 border-slate-700'
                           }`}
-                          title="Click to toggle On Duty / Off Duty"
+                          title="Klik untuk ganti status On Duty / Off Duty"
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${driver.isActive !== false ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
                           <span>{driver.isActive !== false ? 'ON DUTY' : 'OFF DUTY'}</span>
@@ -618,7 +646,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         </div>
 
                         <div>
-                          <div className="text-[10px] text-slate-500 uppercase font-bold">Login PIN</div>
+                          <div className="text-[10px] text-slate-500 uppercase font-bold">PIN Masuk</div>
                           <div className="font-mono font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
                             <Key className="w-3 h-3" />
                             <span>{driver.pin || '1234'}</span>
@@ -637,7 +665,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         className="text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
                       >
                         <Phone className="w-3.5 h-3.5" />
-                        <span>WhatsApp</span>
+                        <span>Chat WhatsApp</span>
                       </a>
 
                       <div className="flex items-center space-x-1">
@@ -678,7 +706,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                   <UserPlus className="w-5 h-5 text-indigo-400" />
                   <span>{editingDriver ? 'Edit Profil Driver' : 'Pendaftaran Driver Baru'}</span>
                 </h3>
-                <p className="text-xs text-slate-400">Credential login dan spesifikasi armada</p>
+                <p className="text-xs text-slate-400">PIN masuk dan spesifikasi armada kendaraan</p>
               </div>
               <button
                 onClick={() => setIsDriverModalOpen(false)}
@@ -790,7 +818,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
-                <div className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider">Audit Log & Photo Verification</div>
+                <div className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider">Audit Log & Verifikasi Foto Check-In</div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-emerald-400" />
                   <span>{inspectPhotoJob.id} • {inspectPhotoJob.passengerName}</span>
@@ -808,21 +836,21 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               <img 
                 src={inspectPhotoJob.checkinPhoto} 
                 className="w-full h-full object-contain" 
-                alt="Enlarged Check-in proof" 
+                alt="Foto bukti pembesaran" 
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <div className="text-[10px] text-slate-400 uppercase font-bold">Verified Driver</div>
+                <div className="text-[10px] text-slate-400 uppercase font-bold">Driver Terverifikasi</div>
                 <div className="font-bold text-white mt-0.5">{inspectPhotoJob.checkinDriver || inspectPhotoJob.assignedDriverName || 'Pak Budi'}</div>
                 <div className="text-[10px] text-slate-400">{inspectPhotoJob.assignedVehicle}</div>
               </div>
 
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
-                <div className="text-[10px] text-slate-400 uppercase font-bold">Check-In Timestamp</div>
-                <div className="font-bold text-emerald-400 mt-0.5">{inspectPhotoJob.checkinTime || 'Logged'}</div>
-                <div className="text-[10px] text-slate-400">GPS Juanda SUB Arrival</div>
+                <div className="text-[10px] text-slate-400 uppercase font-bold">Waktu Check-In</div>
+                <div className="font-bold text-emerald-400 mt-0.5">{inspectPhotoJob.checkinTime || 'Tercatat'}</div>
+                <div className="text-[10px] text-slate-400">Kedatangan Terminal Bandara</div>
               </div>
             </div>
 
@@ -845,9 +873,9 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-emerald-400" /> Broadcast New Airport Transfer
+                  <Plus className="w-4 h-4 text-emerald-400" /> Siarkan Order Penjemputan Bandara Baru
                 </h3>
-                <p className="text-xs text-slate-400">Will be broadcasted live to all drivers' phones</p>
+                <p className="text-xs text-slate-400">Order akan langsung disiarkan secara live ke handphone seluruh driver</p>
               </div>
               <button
                 onClick={() => setIsDispatchModalOpen(false)}
@@ -860,19 +888,19 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             <form onSubmit={handleCreateDispatch} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Airport Hub Category</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Kategori Bandara Hub</label>
                   <select
                     value={newJobForm.category}
                     onChange={(e) => setNewJobForm({ ...newJobForm, category: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
                   >
-                    <option value="Juanda SUB">Juanda Airport (SUB) - Surabaya</option>
-                    <option value="Ngurah Rai DPS">Ngurah Rai Airport (DPS) - Bali</option>
+                    <option value="Juanda SUB">Bandara Juanda (SUB) - Surabaya</option>
+                    <option value="Ngurah Rai DPS">Bandara Ngurah Rai (DPS) - Bali</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Vehicle Class</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Kelas Kendaraan</label>
                   <select
                     value={newJobForm.vehicleType}
                     onChange={(e) => setNewJobForm({ ...newJobForm, vehicleType: e.target.value })}
@@ -892,10 +920,10 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Passenger Name *</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Nama Tamu / Penumpang *</label>
                   <input
                     type="text"
-                    placeholder="e.g. Hendra & Family"
+                    placeholder="Contoh: Bpk. Hendra & Keluarga"
                     value={newJobForm.passengerName}
                     onChange={(e) => setNewJobForm({ ...newJobForm, passengerName: e.target.value })}
                     required
@@ -903,7 +931,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Passenger WhatsApp/Phone</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Nomor WhatsApp / HP Tamu</label>
                   <input
                     type="tel"
                     placeholder="+62 812-3456-7890"
@@ -916,17 +944,17 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Flight Number</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Nomor Penerbangan</label>
                   <input
                     type="text"
-                    placeholder="e.g. JT-690"
+                    placeholder="Contoh: JT-690"
                     value={newJobForm.flightNumber}
                     onChange={(e) => setNewJobForm({ ...newJobForm, flightNumber: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Pickup Time</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Jadwal Jam Jemput</label>
                   <input
                     type="text"
                     placeholder="14:30 WIB"
@@ -936,7 +964,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-300 mb-1">Payout (IDR) *</label>
+                  <label className="block font-semibold text-slate-300 mb-1">Tarif Driver (Rp) *</label>
                   <input
                     type="number"
                     placeholder="350000"
@@ -949,10 +977,10 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-300 mb-1">Pickup Location *</label>
+                <label className="block font-semibold text-slate-300 mb-1">Titik Penjemputan *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Juanda Airport - Terminal 1 Arrival"
+                  placeholder="Contoh: Bandara Juanda - Terminal 1 Kedatangan"
                   value={newJobForm.pickupLocation}
                   onChange={(e) => setNewJobForm({ ...newJobForm, pickupLocation: e.target.value })}
                   required
@@ -961,10 +989,10 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-300 mb-1">Drop-off Destination *</label>
+                <label className="block font-semibold text-slate-300 mb-1">Lokasi Tujuan Pengantaran *</label>
                 <input
                   type="text"
-                  placeholder="e.g. Vasa Hotel Surabaya, HR Muhammad"
+                  placeholder="Contoh: Hotel Vasa Surabaya, HR Muhammad"
                   value={newJobForm.dropoffLocation}
                   onChange={(e) => setNewJobForm({ ...newJobForm, dropoffLocation: e.target.value })}
                   required
@@ -973,10 +1001,10 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-300 mb-1">Special Driver Notes</label>
+                <label className="block font-semibold text-slate-300 mb-1">Catatan Khusus untuk Driver</label>
                 <input
                   type="text"
-                  placeholder="e.g. Prepare nameboard 'Aura Tour - Hendra'"
+                  placeholder="Contoh: Siapkan nameboard 'Aura Tour - Hendra'"
                   value={newJobForm.notes}
                   onChange={(e) => setNewJobForm({ ...newJobForm, notes: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
@@ -987,7 +1015,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 type="submit"
                 className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 transition mt-2"
               >
-                Broadcast to Driver Feed Now
+                Siarkan Order ke Seluruh Driver Sekarang
               </button>
             </form>
           </div>

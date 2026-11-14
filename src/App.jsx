@@ -10,62 +10,62 @@ import { DRIVER_ROSTER as INITIAL_DRIVERS, DISPATCHER_CREDENTIALS } from './data
 const INITIAL_JOBS = [
   {
     id: 'JOB-981',
-    passengerName: 'Hendra & Family',
+    passengerName: 'Bpk. Hendra & Keluarga',
     phone: '+62 812-3456-7890',
-    pickupLocation: 'Juanda Airport - Terminal 1 Arrival',
-    dropoffLocation: 'Vasa Hotel Surabaya, HR Muhammad',
+    pickupLocation: 'Bandara Juanda - Terminal 1 Kedatangan',
+    dropoffLocation: 'Hotel Vasa Surabaya, HR Muhammad',
     time: '14:30 WIB',
     flightNumber: 'JT-690',
-    flightStatus: 'Landed (Gate A3)',
+    flightStatus: 'Mendarat (Gate A3)',
     vehicleType: 'Avanza / Calya (4-Seater)',
     passengersCount: 3,
     luggageCount: 2,
     payout: 250000,
     distance: '19 km',
-    estDuration: '35 mins',
+    estDuration: '35 mnt',
     category: 'Juanda SUB',
     status: 'available',
-    notes: 'Guest requested driver with nameboard "Aura Tour - Hendra".',
+    notes: 'Tamu meminta penjemputan dengan papan nama "Aura Tour - Hendra".',
     createdAt: Date.now()
   },
   {
     id: 'JOB-982',
-    passengerName: 'Sarah Jenkins Group',
+    passengerName: 'Rombongan Sarah Jenkins',
     phone: '+62 811-9876-5432',
-    pickupLocation: 'Ngurah Rai Intl Airport (DPS) - Intl Arrivals',
+    pickupLocation: 'Bandara Ngurah Rai (DPS) - Kedatangan Internasional',
     dropoffLocation: 'Ayana Resort, Jimbaran Bali',
     time: '16:00 WITA',
     flightNumber: 'GA-418',
-    flightStatus: 'On Time (ETA 15:45)',
+    flightStatus: 'Tepat Waktu (ETA 15:45)',
     vehicleType: 'HiAce Minibus (12-Seater)',
     passengersCount: 10,
     luggageCount: 8,
     payout: 750000,
     distance: '14 km',
-    estDuration: '25 mins',
+    estDuration: '25 mnt',
     category: 'Ngurah Rai DPS',
     status: 'available',
-    notes: 'VIP Group 10 pax with surfboards and luggage. Need HiAce 12-seater.',
+    notes: 'Rombongan VIP 10 pax dengan papan selancar & koper. Siapkan armada HiAce 12-kursi.',
     createdAt: Date.now() - 3600000
   },
   {
     id: 'JOB-983',
-    passengerName: 'Rudi Hartono (Business)',
+    passengerName: 'Bpk. Rudi Hartono (Bisnis)',
     phone: '+62 813-7766-5544',
-    pickupLocation: 'Juanda Airport - Terminal 2 Arrival',
-    dropoffLocation: 'JW Marriott Hotel Surabaya',
+    pickupLocation: 'Bandara Juanda - Terminal 2 Kedatangan',
+    dropoffLocation: 'Hotel JW Marriott Surabaya',
     time: '17:15 WIB',
     flightNumber: 'GA-312',
-    flightStatus: 'Scheduled',
+    flightStatus: 'Terjadwal',
     vehicleType: 'Avanza / Calya (4-Seater)',
     passengersCount: 2,
     luggageCount: 2,
     payout: 280000,
     distance: '22 km',
-    estDuration: '40 mins',
+    estDuration: '40 mnt',
     category: 'Juanda SUB',
     status: 'available',
-    notes: 'Executive single pickup. Nameboard ready.',
+    notes: 'Penjemputan eksekutif. Siapkan papan nama di pintu keluar kedatangan.',
     createdAt: Date.now() - 7200000
   }
 ];
@@ -83,6 +83,35 @@ export default function App() {
   const [jobs, setJobs] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
+  
+  // THEME MANAGEMENT (Dark / Light)
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('aura_theme') || 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
+    try {
+      localStorage.setItem('aura_theme', theme);
+    } catch (e) {
+      console.error(e);
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+  };
 
   // 1. REALTIME FIRESTORE LISTENER FOR BOOKINGS
   useEffect(() => {
@@ -146,7 +175,14 @@ export default function App() {
 
   // 1. NOT LOGGED IN
   if (!auth) {
-    return <LoginScreen onLogin={handleLogin} drivers={drivers} />;
+    return (
+      <LoginScreen 
+        onLogin={handleLogin} 
+        drivers={drivers} 
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   // 2. DISPATCHER DASHBOARD
@@ -157,6 +193,8 @@ export default function App() {
         drivers={drivers}
         auth={auth} 
         onLogout={handleLogout} 
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     );
   }
@@ -167,6 +205,8 @@ export default function App() {
       jobs={jobs} 
       auth={auth} 
       onLogout={handleLogout} 
+      theme={theme}
+      onToggleTheme={toggleTheme}
     />
   );
 }
