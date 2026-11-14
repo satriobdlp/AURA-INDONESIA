@@ -55,6 +55,7 @@ html.light .bg-slate-750 {
 /* Borders in Light Mode */
 html.light .border-slate-800,
 html.light .border-slate-800\/80,
+html.light .border-slate-800\/60,
 html.light .border-slate-700,
 html.light .border-slate-700\/80,
 html.light .border-slate-700\/70,
@@ -64,9 +65,6 @@ html.light .border-slate-700\/50 {
 }
 
 /* Typography Contrast for Light Mode */
-html.light .text-white {
-  color: #0f172a !important;
-}
 html.light .text-slate-100 {
   color: #0f172a !important;
 }
@@ -81,6 +79,38 @@ html.light .text-slate-400 {
 }
 html.light .text-slate-500 {
   color: #64748b !important;
+}
+
+/* Headings and standalone titles turn dark */
+html.light h1,
+html.light h2,
+html.light h3,
+html.light .text-white:not(button):not(button *):not(a[class*="bg-"]):not(a[class*="bg-"] *):not([class*="bg-indigo-600"]):not([class*="bg-indigo-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not([class*="bg-blue-600"]):not([class*="bg-blue-600"] *):not([class*="bg-rose-600"]):not([class*="bg-rose-600"] *):not([class*="bg-gradient-to-"]):not([class*="bg-gradient-to-"] *) {
+  color: #0f172a !important;
+}
+
+/* ========================================================
+   CRITICAL BUTTON CONTRAST FIX:
+   Solid action buttons and gradients MUST ALWAYS have pure white text
+   ======================================================== */
+html.light button[class*="bg-indigo-600"],
+html.light button[class*="bg-emerald-600"],
+html.light button[class*="bg-blue-600"],
+html.light button[class*="bg-rose-600"],
+html.light button[class*="bg-purple-600"],
+html.light button[class*="bg-gradient-to-"],
+html.light button[class*="bg-indigo-600"] *,
+html.light button[class*="bg-emerald-600"] *,
+html.light button[class*="bg-blue-600"] *,
+html.light button[class*="bg-rose-600"] *,
+html.light button[class*="bg-purple-600"] *,
+html.light button[class*="bg-gradient-to-"] *,
+html.light a[class*="bg-indigo-600"],
+html.light a[class*="bg-emerald-600"],
+html.light a[class*="bg-indigo-600"] *,
+html.light a[class*="bg-emerald-600"] * {
+  color: #ffffff !important;
+  fill: #ffffff !important;
 }
 
 /* Form Inputs, Dropdowns & Textareas */

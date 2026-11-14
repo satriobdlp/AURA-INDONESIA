@@ -22,7 +22,9 @@ import {
   Trash2,
   Key,
   Sun,
-  Moon
+  Moon,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -75,9 +77,15 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
     }).format(amount);
   };
 
+  // CANCELLATION REQUESTS
+  const cancellationRequests = jobs.filter(j => j.cancellationRequested);
+
   // FILTERED BOOKINGS
   const filteredJobs = jobs.filter(job => {
-    const matchesStatus = filterStatus === 'all' || job.status === filterStatus;
+    const matchesStatus = 
+      filterStatus === 'all' || 
+      (filterStatus === 'cancellation_requested' ? job.cancellationRequested : job.status === filterStatus);
+    
     const matchesCategory = filterCategory === 'all' || job.category === filterCategory;
     const q = searchQuery.toLowerCase();
     const matchesQuery = 
@@ -96,6 +104,45 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   const statsCheckedIn = jobs.filter(j => j.status === 'arrived').length;
   const statsCompleted = jobs.filter(j => j.status === 'completed').length;
   const totalVolume = jobs.reduce((sum, j) => sum + (j.payout || 0), 0);
+
+  // CANCELLATION ACTIONS
+  const handleReopenJob = async (jobId) => {
+    try {
+      const jobRef = doc(db, "bookings", jobId);
+      await updateDoc(jobRef, {
+        status: 'available',
+        assignedDriverId: null,
+        assignedDriverName: null,
+        assignedDriverPhone: null,
+        assignedVehicle: null,
+        claimedAt: null,
+        cancellationRequested: false,
+        cancellationReason: null,
+        cancellationRequestedAt: null,
+        cancellationDriverName: null,
+        cancellationDriverId: null,
+        checkinPhoto: null,
+        checkinTime: null,
+        reopenedAt: Date.now()
+      });
+      alert(`Order ${jobId} telah dibatalkan dari driver dan sekarang dibuka kembali untuk semua driver!`);
+    } catch (err) {
+      alert("Gagal membuka kembali order: " + err.message);
+    }
+  };
+
+  const handleRejectCancellation = async (jobId) => {
+    try {
+      const jobRef = doc(db, "bookings", jobId);
+      await updateDoc(jobRef, {
+        cancellationRequested: false,
+        cancellationRejectedAt: Date.now()
+      });
+      alert(`Pengajuan pembatalan untuk order ${jobId} telah ditolak. Driver tetap ditugaskan.`);
+    } catch (err) {
+      alert("Gagal menolak pembatalan: " + err.message);
+    }
+  };
 
   // CREATE DISPATCH HANDLER
   const handleCreateDispatch = async (e) => {
@@ -385,6 +432,22 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </div>
             </section>
 
+            {/* CANCELLATION REQUEST ALERT BANNER */}
+            {cancellationRequests.length > 0 && (
+              <div className="bg-rose-950/60 border-2 border-rose-500/70 p-3.5 rounded-2xl flex items-center justify-between gap-3 animate-pulse shadow-lg shadow-rose-950/50">
+                <div className="flex items-center gap-2.5 text-rose-200 text-xs sm:text-sm font-bold">
+                  <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+                  <span>Perhatian: Ada {cancellationRequests.length} driver yang meminta pembatalan order!</span>
+                </div>
+                <button
+                  onClick={() => setFilterStatus('cancellation_requested')}
+                  className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl shrink-0 transition shadow-md"
+                >
+                  Tinjau Order Batal ({cancellationRequests.length})
+                </button>
+              </div>
+            )}
+
             {/* FILTERS & SEARCH BAR */}
             <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex flex-col md:flex-row gap-2.5 justify-between items-stretch md:items-center">
               <div className="relative flex-1 max-w-md">
@@ -402,6 +465,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto">
                   {[
                     { id: 'all', label: 'Semua' },
+                    ...(cancellationRequests.length > 0 ? [{ id: 'cancellation_requested', label: `⚠️ Minta Batal (${cancellationRequests.length})`, isAlert: true }] : []),
                     { id: 'available', label: 'Belum Diambil' },
                     { id: 'arrived', label: 'Tiba di Bandara 📸' },
                     { id: 'in_transit', label: 'Dalam Perjalanan' },
@@ -412,8 +476,8 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                       onClick={() => setFilterStatus(s.id)}
                       className={`px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition ${
                         filterStatus === s.id
-                          ? 'bg-indigo-600 text-white shadow'
-                          : 'text-slate-400 hover:text-white'
+                          ? s.isAlert ? 'bg-rose-600 text-white shadow' : 'bg-indigo-600 text-white shadow'
+                          : s.isAlert ? 'text-rose-400 hover:text-white bg-rose-500/10' : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       {s.label}
@@ -445,7 +509,11 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 filteredJobs.map(job => (
                   <div 
                     key={job.id}
-                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl space-y-3 relative flex flex-col justify-between"
+                    className={`bg-slate-900 border rounded-2xl p-4 shadow-xl space-y-3 relative flex flex-col justify-between transition ${
+                      job.cancellationRequested 
+                        ? 'border-rose-500/80 ring-2 ring-rose-500/20' 
+                        : 'border-slate-800 hover:border-slate-700'
+                    }`}
                   >
                     <div>
                       {/* Top Bar */}
@@ -472,14 +540,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           </span>
                         )}
 
-                        {job.status === 'accepted' && (
+                        {job.status === 'accepted' && !job.cancellationRequested && (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
                             <span className="w-2 h-2 rounded-full bg-blue-400"></span>
                             Driver Menuju Titik Jemput
                           </span>
                         )}
 
-                        {job.status === 'arrived' && (
+                        {job.status === 'arrived' && !job.cancellationRequested && (
                           <button
                             onClick={() => setInspectPhotoJob(job)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
@@ -504,6 +572,45 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           </span>
                         )}
                       </div>
+
+                      {/* DRIVER CANCELLATION REQUEST ALERT BOX */}
+                      {job.cancellationRequested && (
+                        <div className="mt-2.5 bg-rose-950/70 border border-rose-500/70 p-3 rounded-xl space-y-2 text-xs">
+                          <div className="flex items-center justify-between text-rose-300 font-bold">
+                            <span className="flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                              <span>Permintaan Batal dari Driver</span>
+                            </span>
+                            <span className="text-[10px] bg-rose-500/30 text-rose-200 px-2 py-0.5 rounded font-mono font-bold">
+                              Mendesak
+                            </span>
+                          </div>
+                          
+                          <div className="text-[11px] text-slate-200 bg-slate-950/70 p-2 rounded-lg border border-rose-900/60">
+                            <div>Driver: <strong className="text-white">{job.assignedDriverName || job.cancellationDriverName}</strong></div>
+                            <div className="text-amber-300 mt-0.5">Alasan: <em>"{job.cancellationReason || 'Kendala armada'}"</em></div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleReopenJob(job.id)}
+                              className="py-2 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/30 flex items-center justify-center gap-1 transition"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                              <span>Buka Lagi untuk Semua Driver</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleRejectCancellation(job.id)}
+                              className="py-2 px-2 bg-slate-800 hover:bg-slate-750 active:scale-95 text-slate-300 hover:text-white rounded-xl text-xs font-bold border border-slate-700 transition"
+                            >
+                              Tolak Batal
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Passenger & Flight */}
                       <div className="mt-2.5 space-y-1">
@@ -857,7 +964,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             <div className="pt-2 border-t border-slate-800 flex justify-end">
               <button
                 onClick={() => setInspectPhotoJob(null)}
-                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition"
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-750 text-white font-bold text-xs rounded-xl transition"
               >
                 Tutup Review
               </button>

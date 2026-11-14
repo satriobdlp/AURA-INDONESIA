@@ -20,7 +20,8 @@ import {
   RefreshCw,
   LogOut,
   Sun,
-  Moon
+  Moon,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   doc, 
@@ -81,6 +82,12 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
   const [photoModalJobId, setPhotoModalJobId] = useState(null);
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  // CANCELLATION REQUEST STATE
+  const [cancelModalJob, setCancelModalJob] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Kendala armada / Ban bocor');
+  const [customReason, setCustomReason] = useState('');
+  const [isSubmittingCancel, setIsSubmittingCancel] = useState(false);
 
   // CLOCK TICKER
   useEffect(() => {
@@ -376,6 +383,55 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
       showToast('Error check-in: ' + err.message, 'info');
     } finally {
       setIsUploadingPhoto(false);
+    }
+  };
+
+  // CANCELLATION REQUEST HANDLERS
+  const handleOpenCancelModal = (job) => {
+    setCancelModalJob(job);
+    setCancelReason('Kendala armada / Ban bocor');
+    setCustomReason('');
+  };
+
+  const handleSubmitCancellation = async (e) => {
+    e.preventDefault();
+    if (!cancelModalJob) return;
+
+    const finalReason = cancelReason === 'Lainnya' ? (customReason || 'Urusan mendesak') : cancelReason;
+    setIsSubmittingCancel(true);
+
+    try {
+      const jobRef = doc(db, "bookings", cancelModalJob.id);
+      await updateDoc(jobRef, {
+        cancellationRequested: true,
+        cancellationReason: finalReason,
+        cancellationRequestedAt: Date.now(),
+        cancellationDriverName: currentDriver.name,
+        cancellationDriverId: currentDriver.id
+      });
+
+      showToast("Permintaan pembatalan telah dikirim ke Dispatcher.", "info");
+      setCancelModalJob(null);
+    } catch (err) {
+      showToast("Gagal mengirim pembatalan: " + err.message, "info");
+    } finally {
+      setIsSubmittingCancel(false);
+    }
+  };
+
+  const handleAbortCancellation = async (jobId) => {
+    try {
+      const jobRef = doc(db, "bookings", jobId);
+      await updateDoc(jobRef, {
+        cancellationRequested: false,
+        cancellationReason: null,
+        cancellationRequestedAt: null,
+        cancellationDriverName: null,
+        cancellationDriverId: null
+      });
+      showToast("Permintaan pembatalan ditarik. Order tetap milik Anda.", "success");
+    } catch (err) {
+      showToast("Gagal membatalkan: " + err.message, "info");
     }
   };
 
@@ -814,6 +870,44 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
                             <span>Tamu Telah Sampai & Selesaikan ({formatIDR(job.payout)})</span>
                           </button>
                         )}
+
+                        {/* CANCELLATION REQUEST SECTION */}
+                        {job.cancellationRequested ? (
+                          <div className="bg-amber-950/40 border border-amber-500/40 p-3 rounded-xl space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between text-amber-300 font-bold">
+                              <span className="flex items-center gap-1.5">
+                                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                                <span>Permintaan Batal Terkirim</span>
+                              </span>
+                              <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono">
+                                Menunggu Dispatcher
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-300">
+                              Alasan: <em>"{job.cancellationReason}"</em>
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => handleAbortCancellation(job.id)}
+                              className="text-[11px] text-indigo-400 hover:text-indigo-300 underline font-semibold block pt-1"
+                            >
+                              Tarik Kembali Pengajuan (Lanjut Ambil Order)
+                            </button>
+                          </div>
+                        ) : (
+                          job.status !== 'completed' && (
+                            <div className="pt-2 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCancelModal(job)}
+                                className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-500/30 hover:bg-rose-500/10 transition"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                <span>Minta Pembatalan Order</span>
+                              </button>
+                            </div>
+                          )
+                        )}
                       </div>
                     </div>
                   ))}
@@ -944,6 +1038,85 @@ export default function DriverApp({ jobs, auth, onLogout, theme, onToggleTheme }
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* CANCELLATION REQUEST MODAL */}
+        {cancelModalJob && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-4 shadow-2xl">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
+                  <AlertTriangle className="w-5 h-5 shrink-0" />
+                  <span>Ajukan Pembatalan Order</span>
+                </div>
+                <button
+                  onClick={() => setCancelModalJob(null)}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-slate-300">
+                Order <strong>{cancelModalJob.id}</strong> ({cancelModalJob.passengerName}) akan diajukan ke Dispatcher untuk dibatalkan dan dibuka kembali bagi driver lain.
+              </p>
+
+              <form onSubmit={handleSubmitCancellation} className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-300 mb-1.5">Pilih Alasan Pembatalan:</label>
+                  <select
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-rose-500"
+                  >
+                    <option value="Kendala armada / Ban bocor">Kendala armada / Ban bocor</option>
+                    <option value="Macet parah / Kendala akses jalan">Macet parah / Kendala akses jalan</option>
+                    <option value="Tamu tidak dapat dihubungi">Tamu tidak dapat dihubungi</option>
+                    <option value="Keperluan darurat keluarga">Keperluan darurat keluarga</option>
+                    <option value="Lainnya">Alasan Lainnya</option>
+                  </select>
+                </div>
+
+                {cancelReason === 'Lainnya' && (
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">Tuliskan Alasan:</label>
+                    <input
+                      type="text"
+                      placeholder="Tuliskan kendala Anda..."
+                      value={customReason}
+                      onChange={(e) => setCustomReason(e.target.value)}
+                      required
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-rose-500"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCancelModalJob(null)}
+                    className="py-2.5 bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold rounded-xl"
+                  >
+                    Kembali
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingCancel}
+                    className="py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl shadow-lg shadow-rose-600/30 flex items-center justify-center gap-1.5 transition"
+                  >
+                    {isSubmittingCancel ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Mengirim...</span>
+                      </>
+                    ) : (
+                      <span>Kirim ke Pusat</span>
+                    )}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
