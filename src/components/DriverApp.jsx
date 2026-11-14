@@ -193,15 +193,6 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     showToast(next ? 'Suara notifikasi aktif' : 'Suara notifikasi dimatikan', 'info');
   };
 
-  // SOUND ALERT TRIGGER WHEN NEW COMPATIBLE ORDER ARRIVES
-  const prevAvailableJobsCount = useRef(null);
-  useEffect(() => {
-    if (prevAvailableJobsCount.current !== null && filteredAvailableJobs.length > prevAvailableJobsCount.current) {
-      playNotificationChime();
-    }
-    prevAvailableJobsCount.current = filteredAvailableJobs.length;
-  }, [filteredAvailableJobs.length]);
-
   // CHANGE PIN MANDIRI STATE
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState('');
@@ -303,6 +294,15 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
       j.assignedDriverId === currentDriver.id
     );
   }, [jobs, currentDriver]);
+
+  // SOUND ALERT TRIGGER WHEN NEW COMPATIBLE ORDER ARRIVES
+  const prevAvailableJobsCount = useRef(null);
+  useEffect(() => {
+    if (prevAvailableJobsCount.current !== null && filteredAvailableJobs.length > prevAvailableJobsCount.current) {
+      playNotificationChime();
+    }
+    prevAvailableJobsCount.current = filteredAvailableJobs.length;
+  }, [filteredAvailableJobs.length]);
 
   // TAKE JOB HANDLER (ATOMIC FIRESTORE TRANSACTION)
   const handleTakeJob = async (jobId) => {

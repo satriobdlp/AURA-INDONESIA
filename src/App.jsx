@@ -70,6 +70,57 @@ const INITIAL_JOBS = [
   }
 ];
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("App Crash Error Boundary:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 mx-auto flex items-center justify-center text-xl">
+              ⚠️
+            </div>
+            <h2 className="text-lg font-bold text-white">Terjadi Kendala pada Tampilan</h2>
+            <p className="text-xs text-slate-400">
+              {this.state.error?.message || "Ada pembaruan sistem yang memerlukan penyegaran halaman."}
+            </p>
+            <div className="pt-2 flex justify-center gap-3">
+              <button
+                onClick={() => {
+                  try { localStorage.removeItem('aura_auth_session'); } catch {}
+                  window.location.reload();
+                }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition"
+              >
+                Reset Sesi & Login Ulang
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition"
+              >
+                Muat Ulang Halaman
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [auth, setAuth] = useState(() => {
     try {
@@ -192,38 +243,44 @@ export default function App() {
   // 1. NOT LOGGED IN
   if (!auth) {
     return (
-      <LoginScreen 
-        onLogin={handleLogin} 
-        drivers={drivers} 
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <ErrorBoundary>
+        <LoginScreen 
+          onLogin={handleLogin} 
+          drivers={drivers} 
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </ErrorBoundary>
     );
   }
 
   // 2. DISPATCHER DASHBOARD
   if (auth.role === 'dispatcher') {
     return (
-      <DispatcherDashboard 
-        jobs={jobs} 
-        drivers={drivers}
-        auth={auth} 
-        onLogout={handleLogout} 
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <ErrorBoundary>
+        <DispatcherDashboard 
+          jobs={jobs} 
+          drivers={drivers}
+          auth={auth} 
+          onLogout={handleLogout} 
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+      </ErrorBoundary>
     );
   }
 
   // 3. DRIVER PORTAL
   return (
-    <DriverApp 
-      jobs={jobs} 
-      auth={auth} 
-      onLogout={handleLogout} 
-      onUpdateUser={handleUpdateUser}
-      theme={theme}
-      onToggleTheme={toggleTheme}
-    />
+    <ErrorBoundary>
+      <DriverApp 
+        jobs={jobs} 
+        auth={auth} 
+        onLogout={handleLogout} 
+        onUpdateUser={handleUpdateUser}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    </ErrorBoundary>
   );
 }

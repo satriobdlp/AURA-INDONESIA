@@ -95,18 +95,18 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   const cancellationRequests = jobs.filter(j => j.cancellationRequested);
 
   // SOUND ALERT: TRIGGER WHEN CANCELLATION REQUEST ARRIVES
-  const prevCancellationCount = useRef(cancellationRequests.length);
+  const prevCancellationCount = useRef(null);
   useEffect(() => {
-    if (cancellationRequests.length > prevCancellationCount.current) {
+    if (prevCancellationCount.current !== null && cancellationRequests.length > prevCancellationCount.current) {
       playAlertChime();
     }
     prevCancellationCount.current = cancellationRequests.length;
   }, [cancellationRequests.length]);
 
   // SOUND ALERT: TRIGGER WHEN NEW BOOKING ARRIVES
-  const prevJobsCount = useRef(jobs.length);
+  const prevJobsCount = useRef(null);
   useEffect(() => {
-    if (jobs.length > prevJobsCount.current) {
+    if (prevJobsCount.current !== null && jobs.length > prevJobsCount.current) {
       playNotificationChime();
     }
     prevJobsCount.current = jobs.length;
