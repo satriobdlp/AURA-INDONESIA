@@ -18,8 +18,7 @@ import {
   Wifi, 
   WifiOff,
   RefreshCw,
-  LogOut,
-  Filter
+  LogOut
 } from 'lucide-react';
 import { 
   doc, 
@@ -129,14 +128,6 @@ export default function DriverApp({ jobs, auth, onLogout }) {
     return jobs
       .filter(j => j.status === 'completed' && j.assignedDriverId === currentDriver.id)
       .reduce((sum, j) => sum + (j.payout || 0), 0);
-  }, [jobs, currentDriver]);
-
-  // COUNT OF JOBS HIDDEN DUE TO VEHICLE CAPACITY
-  const hiddenDueToCapacityCount = useMemo(() => {
-    return jobs.filter(j => 
-      j.status === 'available' && 
-      !isJobCompatibleWithDriver(j, currentDriver.vehicleType)
-    ).length;
   }, [jobs, currentDriver]);
 
   // FILTERED AVAILABLE JOBS (STRICT VEHICLE CAPACITY MATCHING ENFORCED)
@@ -471,24 +462,10 @@ export default function DriverApp({ jobs, auth, onLogout }) {
           {/* TAB 1: AVAILABLE JOBS FEED */}
           {activeTab === 'available' && (
             <section className="space-y-3.5 animate-fadeIn">
-              
-              {/* VEHICLE CAPACITY FILTER BANNER */}
-              <div className="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-2.5 flex items-center justify-between text-xs">
-                <div className="flex items-center space-x-2 text-indigo-300">
-                  <Filter className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span>Kapasitas Anda: <strong>{driverCapacity} Kursi ({currentDriver.vehicleType})</strong></span>
-                </div>
-                {hiddenDueToCapacityCount > 0 && (
-                  <span className="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full font-mono">
-                    {hiddenDueToCapacityCount} hidden (too big)
-                  </span>
-                )}
-              </div>
-
               <div className="flex justify-between items-center">
                 <div>
                   <h2 className="text-base font-bold text-white tracking-tight">Available Airport Jobs</h2>
-                  <p className="text-xs text-slate-400">Showing rides matching your car capacity</p>
+                  <p className="text-xs text-slate-400">Claim to assign to {currentDriver.name}</p>
                 </div>
                 <span className="text-xs font-semibold px-2.5 py-1 bg-slate-800 text-slate-300 rounded-full border border-slate-700">
                   {filteredAvailableJobs.length} Rides
@@ -551,12 +528,9 @@ export default function DriverApp({ jobs, auth, onLogout }) {
                   {filteredAvailableJobs.length === 0 ? (
                     <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800 space-y-2">
                       <Briefcase className="w-8 h-8 text-slate-600 mx-auto" />
-                      <h3 className="text-sm font-bold text-slate-300">No matching jobs for your vehicle</h3>
+                      <h3 className="text-sm font-bold text-slate-300">Belum ada order tersedia</h3>
                       <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                        {hiddenDueToCapacityCount > 0 
-                          ? `Ada ${hiddenDueToCapacityCount} order yang butuh kendaraan lebih besar (kapasitas di atas ${driverCapacity} kursi).`
-                          : 'Belum ada order transfer bandara yang tersedia saat ini.'
-                        }
+                        Menunggu dispatcher membagikan order transfer bandara baru.
                       </p>
                     </div>
                   ) : (
