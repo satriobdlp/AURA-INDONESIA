@@ -562,8 +562,8 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
   return (
     <div className="flex justify-center min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
-      {/* MOBILE CONTAINER APP SHELL */}
-      <div className="w-full max-w-md bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden">
+      {/* RESPONSIVE CONTAINER APP SHELL (Wide on desktop, mobile-first on phone) */}
+      <div className="w-full max-w-md md:max-w-3xl lg:max-w-5xl bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden transition-all duration-300">
 
         {/* 1. TOP HEADER */}
         <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
@@ -730,7 +730,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
               {/* AVAILABLE JOB CARDS LIST */}
               {isOnline && (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {filteredAvailableJobs.length === 0 ? (
                     <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800 space-y-2">
                       <Briefcase className="w-8 h-8 text-slate-600 mx-auto" />
@@ -864,7 +864,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {activeJobs.map((job) => (
                     <div
                       key={job.id}
@@ -1136,7 +1136,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {filteredHistoryJobs.map((job) => (
                     <div
                       key={job.id}
@@ -1196,7 +1196,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
         </main>
 
         {/* BOTTOM NAVIGATION BAR */}
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/90 z-40 px-3 py-2 grid grid-cols-3 gap-1.5">
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md md:max-w-3xl lg:max-w-5xl bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/90 z-40 px-3 py-2 grid grid-cols-3 gap-1.5 transition-all duration-300">
           <button
             onClick={() => setActiveTab('available')}
             className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${

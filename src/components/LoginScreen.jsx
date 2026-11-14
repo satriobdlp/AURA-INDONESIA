@@ -95,7 +95,7 @@ export default function LoginScreen({ onLogin, drivers = [], theme, onToggleThem
         </button>
       </div>
 
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="w-full max-w-md sm:max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 transition-all duration-300">
         
         {/* LOGO & TITLE */}
         <div className="text-center space-y-2">

@@ -321,7 +321,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       
       {/* 1. TOP HEADER */}
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="max-w-[1600px] mx-auto flex items-center justify-between">
           
           {/* Brand & Compact Badge */}
           <div className="flex items-center space-x-2.5 min-w-0">
@@ -406,7 +406,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
         </div>
 
         {/* 2. PROMINENT 2-SEGMENT SWITCHER PILL */}
-        <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-slate-800/60">
+        <div className="max-w-[1600px] mx-auto mt-2.5 pt-2 border-t border-slate-800/60">
           <div className="grid grid-cols-2 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
             <button
               onClick={() => setActiveMainTab('bookings')}
@@ -436,7 +436,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       </header>
 
       {/* 3. TAB CONTENT */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-5 space-y-6">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
 
         {/* ======================================================== */}
         {/* VIEW 1: LIVE BOOKINGS & DISPATCH                         */}
@@ -552,7 +552,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             </div>
 
             {/* DISPATCH JOB CARDS GRID */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
               {filteredJobs.length === 0 ? (
                 <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
                   <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
@@ -754,7 +754,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             </div>
 
             {/* DRIVERS CARDS GRID */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
               {drivers.length === 0 ? (
                 <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
                   <Users className="w-8 h-8 text-slate-600 mx-auto mb-2" />
