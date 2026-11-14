@@ -11,7 +11,6 @@ import {
   AlertCircle, 
   Eye, 
   LogOut, 
-  Smartphone, 
   Search, 
   X, 
   ShieldCheck, 
@@ -21,15 +20,12 @@ import {
   UserPlus,
   Edit2,
   Trash2,
-  Key,
-  Shield,
-  ToggleLeft,
-  ToggleRight
+  Key
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 
-export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, onSwitchToDriver }) {
+export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout }) {
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
   
   // BOOKINGS FILTERS & SEARCH
@@ -59,7 +55,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
   // DRIVER FLEET MANAGEMENT STATE
   const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
-  const [editingDriver, setEditingDriver] = useState(null); // null for new, object for edit
+  const [editingDriver, setEditingDriver] = useState(null);
   const [driverForm, setDriverForm] = useState({
     name: '',
     phone: '',
@@ -187,13 +183,11 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
     try {
       if (editingDriver) {
-        // Update existing driver
         await updateDoc(doc(db, "drivers", editingDriver.id), {
           ...driverForm,
           updatedAt: Date.now()
         });
       } else {
-        // Create new driver
         const newId = `DRV-${Date.now().toString().slice(-4)}`;
         await setDoc(doc(db, "drivers", newId), {
           id: newId,
@@ -228,95 +222,92 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-screen bg-slate-950 font-sans text-slate-100 antialiased selection:bg-indigo-500 selection:text-white pb-12">
       
-      {/* 1. TOP DISPATCHER NAVIGATION BAR */}
-      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 via-teal-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-600/20">
-            <Car className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="font-extrabold text-base tracking-tight text-white">Aura TransPort</h1>
-              <span className="px-2 py-0.5 text-[10px] uppercase font-bold bg-emerald-500/20 text-emerald-400 rounded-md border border-emerald-500/30">
-                DISPATCHER HQ
-              </span>
+      {/* 1. TOP DISPATCHER NAVIGATION BAR (CLEAN & NON-CROWDED) */}
+      <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 py-3">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          
+          {/* Brand & Compact Badge */}
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 via-teal-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-emerald-600/20 shrink-0">
+              <Car className="w-5 h-5 text-white" />
             </div>
-            <p className="text-xs text-slate-400">Logged in as {auth.user.name}</p>
+            <div className="min-w-0">
+              <div className="flex items-center space-x-1.5">
+                <span className="font-extrabold text-sm sm:text-base tracking-tight text-white">Aura Dispatch</span>
+                <span className="px-1.5 py-0.5 text-[9px] uppercase font-black bg-emerald-500/20 text-emerald-400 rounded border border-emerald-500/30">
+                  HQ
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400 truncate hidden sm:block">Logged in as {auth.user.name}</p>
+            </div>
           </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center space-x-2 shrink-0">
+            {activeMainTab === 'bookings' ? (
+              <button
+                onClick={() => setIsDispatchModalOpen(true)}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ New Booking</span>
+              </button>
+            ) : (
+              <button
+                onClick={openAddDriverModal}
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>+ Add Driver</span>
+              </button>
+            )}
+
+            {/* Logout Button (No role backdoor) */}
+            <button
+              onClick={onLogout}
+              className="p-1.5 bg-slate-800 hover:bg-slate-750 text-slate-400 hover:text-rose-400 border border-slate-700/80 rounded-xl transition"
+              title="Log Out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+
         </div>
 
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          {activeMainTab === 'bookings' ? (
+        {/* 2. PROMINENT 2-SEGMENT SWITCHER PILL (ALWAYS VISIBLE & EASY TO TAP) */}
+        <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-slate-800/60">
+          <div className="grid grid-cols-2 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
             <button
-              onClick={() => setIsDispatchModalOpen(true)}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition"
+              onClick={() => setActiveMainTab('bookings')}
+              className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition ${
+                activeMainTab === 'bookings'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Broadcast New Ride</span>
-              <span className="sm:hidden">New</span>
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Live Orders ({jobs.length})</span>
             </button>
-          ) : (
+
             <button
-              onClick={openAddDriverModal}
-              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
+              onClick={() => setActiveMainTab('drivers')}
+              className={`py-2 rounded-lg flex items-center justify-center gap-1.5 transition ${
+                activeMainTab === 'drivers'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <UserPlus className="w-4 h-4" />
-              <span>Add Driver</span>
+              <Users className="w-3.5 h-3.5" />
+              <span>Driver Fleet ({drivers.length})</span>
             </button>
-          )}
-
-          <button
-            onClick={onSwitchToDriver}
-            className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-slate-700 text-xs font-bold rounded-xl transition flex items-center gap-1.5"
-            title="Open Driver View to Test"
-          >
-            <Smartphone className="w-4 h-4" />
-            <span className="hidden sm:inline">Driver View</span>
-          </button>
-
-          <button
-            onClick={onLogout}
-            className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 border border-slate-700 rounded-xl transition"
-            title="Log Out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+          </div>
         </div>
       </header>
 
-      {/* 2. MAIN SECTION SWITCHER TABS */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-6">
-        <div className="flex border-b border-slate-800 space-x-4">
-          <button
-            onClick={() => setActiveMainTab('bookings')}
-            className={`pb-3 text-sm font-bold flex items-center gap-2 border-b-2 transition ${
-              activeMainTab === 'bookings'
-                ? 'border-emerald-500 text-emerald-400'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Briefcase className="w-4 h-4" />
-            <span>Live Dispatch Board ({jobs.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveMainTab('drivers')}
-            className={`pb-3 text-sm font-bold flex items-center gap-2 border-b-2 transition ${
-              activeMainTab === 'drivers'
-                ? 'border-indigo-500 text-indigo-400'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Driver Fleet Management ({drivers.length})</span>
-          </button>
-        </div>
-      </div>
-
       {/* 3. TAB CONTENT */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-5 space-y-6">
 
         {/* ======================================================== */}
         {/* VIEW 1: LIVE BOOKINGS & DISPATCH                         */}
@@ -324,63 +315,63 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
         {activeMainTab === 'bookings' && (
           <>
             {/* STATS ROW */}
-            <section className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                <div className="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" /> WAITING DRIVER
+            <section className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
+                <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3" /> WAITING DRIVER
                 </div>
-                <div className="text-2xl font-black text-white mt-1">{statsAvailable}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Unclaimed rides</div>
+                <div className="text-xl font-black text-white mt-1">{statsAvailable}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Unclaimed rides</div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                <div className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" /> ACTIVE EN ROUTE
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
+                <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1">
+                  <Users className="w-3 h-3" /> ACTIVE EN ROUTE
                 </div>
-                <div className="text-2xl font-black text-indigo-300 mt-1">{statsActive}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Assigned to drivers</div>
+                <div className="text-xl font-black text-indigo-300 mt-1">{statsActive}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Assigned to drivers</div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5" /> CHECKED IN AT AIRPORT
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
+                <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                  <CheckCircle className="w-3 h-3" /> CHECKED IN AT AIRPORT
                 </div>
-                <div className="text-2xl font-black text-emerald-400 mt-1">{statsCheckedIn}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Photo proof verified</div>
+                <div className="text-xl font-black text-emerald-400 mt-1">{statsCheckedIn}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Photo proof verified</div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5 text-slate-500" /> COMPLETED TRIPS
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl">
+                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                  <CheckCircle className="w-3 h-3 text-slate-500" /> COMPLETED TRIPS
                 </div>
-                <div className="text-2xl font-black text-slate-300 mt-1">{statsCompleted}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Done & dropped off</div>
+                <div className="text-xl font-black text-slate-300 mt-1">{statsCompleted}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Done & dropped off</div>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl col-span-2 sm:col-span-1">
-                <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider flex items-center gap-1">
-                  <TrendingUp className="w-3.5 h-3.5" /> TOTAL VOLUME
+              <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl col-span-2 sm:col-span-1">
+                <div className="text-[10px] font-bold text-teal-400 uppercase tracking-wider flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3" /> TOTAL VOLUME
                 </div>
-                <div className="text-xl font-black text-white mt-1 truncate">{formatIDR(totalVolume)}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">{jobs.length} total rides</div>
+                <div className="text-lg font-black text-white mt-1 truncate">{formatIDR(totalVolume)}</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">{jobs.length} total rides</div>
               </div>
             </section>
 
             {/* FILTERS & SEARCH BAR */}
-            <div className="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
+            <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-2xl flex flex-col md:flex-row gap-2.5 justify-between items-stretch md:items-center">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Search passenger, flight #, airport, driver..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                <div className="flex space-x-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs overflow-x-auto">
                   {[
                     { id: 'all', label: 'All' },
                     { id: 'available', label: 'Unclaimed' },
@@ -391,7 +382,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     <button
                       key={s.id}
                       onClick={() => setFilterStatus(s.id)}
-                      className={`px-3 py-1 rounded-lg font-semibold transition ${
+                      className={`px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition ${
                         filterStatus === s.id
                           ? 'bg-indigo-600 text-white shadow'
                           : 'text-slate-400 hover:text-white'
@@ -405,7 +396,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 <select
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value)}
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
+                  className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="all">All Airports</option>
                   <option value="Juanda SUB">Juanda (SUB)</option>
@@ -415,18 +406,18 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
             </div>
 
             {/* DISPATCH JOB CARDS GRID */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {filteredJobs.length === 0 ? (
-                <div className="col-span-full py-16 text-center bg-slate-900 border border-dashed border-slate-800 rounded-3xl">
-                  <Briefcase className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                  <h3 className="text-base font-bold text-slate-300">No bookings match filter</h3>
-                  <p className="text-xs text-slate-500 mt-1">Try resetting filters or click "Broadcast New Ride".</p>
+                <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
+                  <Briefcase className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                  <h3 className="text-sm font-bold text-slate-300">No bookings match filter</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Try resetting filters or tap "+ New Booking".</p>
                 </div>
               ) : (
                 filteredJobs.map(job => (
                   <div 
                     key={job.id}
-                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl space-y-3.5 relative flex flex-col justify-between"
+                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 shadow-xl space-y-3 relative flex flex-col justify-between"
                   >
                     <div>
                       {/* Top Bar */}
@@ -445,16 +436,16 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                       </div>
 
                       {/* Status Indicator Pill */}
-                      <div className="mt-2.5">
+                      <div className="mt-2">
                         {job.status === 'available' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-bold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded-lg text-xs font-bold">
                             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
                             Awaiting Driver Claim
                           </span>
                         )}
 
                         {job.status === 'accepted' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-blue-500/10 text-blue-300 border border-blue-500/20 rounded-lg text-xs font-bold">
                             <span className="w-2 h-2 rounded-full bg-blue-400"></span>
                             Assigned • En Route to Airport
                           </span>
@@ -463,7 +454,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         {job.status === 'arrived' && (
                           <button
                             onClick={() => setInspectPhotoJob(job)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition cursor-pointer"
                             title="Click to view photo proof"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
@@ -472,14 +463,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         )}
 
                         {job.status === 'in_transit' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-lg text-xs font-bold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-purple-500/10 text-purple-300 border border-purple-500/20 rounded-lg text-xs font-bold">
                             <Users className="w-3.5 h-3.5 text-purple-400" />
                             Guests On-Board • In Transit
                           </span>
                         )}
 
                         {job.status === 'completed' && (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-xs font-bold">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 rounded-lg text-xs font-bold">
                             <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
                             Trip Completed
                           </span>
@@ -487,7 +478,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                       </div>
 
                       {/* Passenger & Flight */}
-                      <div className="mt-3 space-y-1">
+                      <div className="mt-2.5 space-y-1">
                         <div className="font-bold text-white text-sm flex items-center gap-1.5">
                           <User className="w-4 h-4 text-indigo-400 shrink-0" />
                           <span>{job.passengerName}</span>
@@ -496,7 +487,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
                         {job.flightNumber && (
                           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-slate-950 text-indigo-300 border border-slate-800 rounded text-[11px] font-mono">
-                            <Plane className="w-3.5 h-3.5 text-indigo-400" />
+                            <Plane className="w-3 h-3 text-indigo-400" />
                             <span>{job.flightNumber}</span>
                             <span className="text-slate-500">•</span>
                             <span className="text-slate-400">{job.flightStatus}</span>
@@ -505,7 +496,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                       </div>
 
                       {/* Route Summary */}
-                      <div className="mt-3 space-y-1.5 text-xs bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/80">
+                      <div className="mt-2.5 space-y-1 text-xs bg-slate-950/70 p-2 rounded-xl border border-slate-800/80">
                         <div className="flex items-start gap-2">
                           <div className="w-2 h-2 rounded-full bg-indigo-500 mt-1 shrink-0"></div>
                           <span className="text-slate-300 line-clamp-1">{job.pickupLocation}</span>
@@ -518,7 +509,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     </div>
 
                     {/* Bottom Row */}
-                    <div className="mt-3 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
                       {job.assignedDriverName ? (
                         <div>
                           <div className="text-[10px] text-slate-400 uppercase font-bold">Assigned Driver</div>
@@ -535,7 +526,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                           onClick={() => setInspectPhotoJob(job)}
                           className="p-1 rounded-lg border border-emerald-500/40 hover:border-emerald-400 bg-emerald-950/40 transition group flex items-center gap-1.5"
                         >
-                          <img src={job.checkinPhoto} className="w-9 h-9 object-cover rounded" alt="Audit proof" />
+                          <img src={job.checkinPhoto} className="w-8 h-8 object-cover rounded" alt="Audit proof" />
                           <Eye className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition" />
                         </button>
                       )}
@@ -552,47 +543,47 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
         {/* VIEW 2: DRIVER FLEET ROSTER & CREDENTIAL MANAGEMENT      */}
         {/* ======================================================== */}
         {activeMainTab === 'drivers' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+          <div className="space-y-4">
+            <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-2xl">
               <div>
-                <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
                   <Users className="w-5 h-5 text-indigo-400" />
                   <span>Driver Fleet Roster</span>
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Manage drivers, phone numbers, login PINs, and assigned vehicles.
+                <p className="text-xs text-slate-400">
+                  Manage login PINs, vehicles, and duty status
                 </p>
               </div>
 
               <button
                 onClick={openAddDriverModal}
-                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition"
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 transition"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Register New Driver</span>
+                <span>Add Driver</span>
               </button>
             </div>
 
             {/* DRIVERS CARDS GRID */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {drivers.length === 0 ? (
-                <div className="col-span-full py-16 text-center bg-slate-900 border border-dashed border-slate-800 rounded-3xl">
-                  <Users className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                  <h3 className="text-base font-bold text-slate-300">Belum ada data driver</h3>
-                  <p className="text-xs text-slate-500 mt-1">Klik "Register New Driver" untuk mendaftarkan driver pertama.</p>
+                <div className="col-span-full py-14 text-center bg-slate-900 border border-dashed border-slate-800 rounded-2xl">
+                  <Users className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                  <h3 className="text-sm font-bold text-slate-300">Belum ada data driver</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Klik "+ Add Driver" untuk mendaftarkan driver pertama.</p>
                 </div>
               ) : (
                 drivers.map(driver => (
                   <div 
                     key={driver.id} 
-                    className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4 relative flex flex-col justify-between"
+                    className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3.5 relative flex flex-col justify-between"
                   >
                     <div>
                       {/* Driver Card Header */}
                       <div className="flex justify-between items-start">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-300">
-                            <User className="w-5 h-5" />
+                        <div className="flex items-center space-x-2.5">
+                          <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center font-bold text-indigo-300">
+                            <User className="w-4 h-4" />
                           </div>
                           <div>
                             <h3 className="font-bold text-white text-sm">{driver.name}</h3>
@@ -606,7 +597,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         {/* Duty Status Badge */}
                         <button
                           onClick={() => handleToggleDriverStatus(driver)}
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1 transition ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1 transition ${
                             driver.isActive !== false
                               ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                               : 'bg-slate-800 text-slate-500 border-slate-700'
@@ -619,7 +610,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                       </div>
 
                       {/* Vehicle & Credentials Info */}
-                      <div className="mt-4 grid grid-cols-2 gap-2 text-xs bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-xs bg-slate-950 p-2.5 rounded-xl border border-slate-800/80">
                         <div>
                           <div className="text-[10px] text-slate-500 uppercase font-bold">Armada Mobil</div>
                           <div className="font-semibold text-slate-200 mt-0.5 truncate">{driver.vehicleType}</div>
@@ -638,7 +629,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     </div>
 
                     {/* Actions Footer */}
-                    <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs">
+                    <div className="pt-2.5 border-t border-slate-800 flex justify-between items-center text-xs">
                       <a
                         href={`https://wa.me/${driver.phone.replace(/\D/g, '')}`}
                         target="_blank"
@@ -646,7 +637,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         className="text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
                       >
                         <Phone className="w-3.5 h-3.5" />
-                        <span>Chat WhatsApp</span>
+                        <span>WhatsApp</span>
                       </a>
 
                       <div className="flex items-center space-x-1">
@@ -680,7 +671,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       {/* MODAL 1: ADD / EDIT DRIVER */}
       {isDriverModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3.5 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -697,7 +688,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </button>
             </div>
 
-            <form onSubmit={handleSaveDriver} className="space-y-3.5 text-xs">
+            <form onSubmit={handleSaveDriver} className="space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-300 mb-1">Nama Lengkap Driver *</label>
                 <input
@@ -767,7 +758,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 pt-2">
+              <div className="flex items-center space-x-2 pt-1">
                 <input
                   type="checkbox"
                   id="driverActiveCheck"
@@ -782,7 +773,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
               <button
                 type="submit"
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-indigo-600/30 transition mt-2"
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-indigo-600/30 transition mt-2"
               >
                 {editingDriver ? 'Simpan Perubahan' : 'Daftarkan Driver'}
               </button>
@@ -848,7 +839,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       {/* MODAL 3: BROADCAST NEW BOOKING */}
       {isDispatchModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-3xl p-5 space-y-3.5 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -864,7 +855,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               </button>
             </div>
 
-            <form onSubmit={handleCreateDispatch} className="space-y-3.5 text-xs">
+            <form onSubmit={handleCreateDispatch} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block font-semibold text-slate-300 mb-1">Airport Hub Category</label>
@@ -886,7 +877,9 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
                   >
                     <option value="Innova Reborn (7-Seater)">Innova Reborn (7-Seater)</option>
+                    <option value="Innova Zenix (7-Seater)">Innova Zenix (7-Seater)</option>
                     <option value="HiAce Executive (11-Seater)">HiAce Executive (11-Seater)</option>
+                    <option value="HiAce Commuter (14-Seater)">HiAce Commuter (14-Seater)</option>
                     <option value="Avanza Veloz (5-Seater)">Avanza Veloz (5-Seater)</option>
                     <option value="Alphard VIP (6-Seater)">Alphard VIP (6-Seater)</option>
                   </select>
@@ -988,7 +981,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
               <button
                 type="submit"
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-600/30 transition mt-3"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 transition mt-2"
               >
                 Broadcast to Driver Feed Now
               </button>

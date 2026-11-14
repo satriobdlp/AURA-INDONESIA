@@ -5,7 +5,6 @@ import {
   MapPin, 
   Search, 
   CheckCircle, 
-  Plus, 
   Camera, 
   Phone, 
   Clock, 
@@ -19,8 +18,7 @@ import {
   Wifi, 
   WifiOff,
   RefreshCw,
-  LogOut,
-  LayoutDashboard
+  LogOut
 } from 'lucide-react';
 import { 
   doc, 
@@ -30,7 +28,7 @@ import {
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../firebase";
 
-export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }) {
+export default function DriverApp({ jobs, auth, onLogout }) {
   const currentDriver = auth.user;
 
   // STATE MANAGEMENT
@@ -119,7 +117,7 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
     const nextState = !isOnline;
     setIsOnline(nextState);
     showToast(
-      nextState ? `${currentDriver.name} is now Online` : 'You are now Offline',
+      nextState ? `${currentDriver.name} Online` : 'Status: Offline',
       nextState ? 'success' : 'info'
     );
   };
@@ -282,8 +280,7 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
     try {
       let finalPhotoUrl = capturedPhoto;
 
-      // Try uploading to Firebase Storage with a strict 2-second timeout.
-      // If Storage is not enabled or CORS blocks, it falls back to saving directly in Firestore!
+      // Try uploading to Firebase Storage with a strict 2-second timeout
       try {
         const uploadPromise = new Promise(async (resolve, reject) => {
           const timeout = setTimeout(() => reject(new Error("Storage timeout")), 2000);
@@ -330,49 +327,40 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
       {/* MOBILE CONTAINER APP SHELL */}
       <div className="w-full max-w-md bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden">
 
-        {/* 1. TOP HEADER */}
-        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center shadow-lg shadow-indigo-600/30">
+        {/* 1. TOP HEADER (CLEAN & SECURE - NO DISPATCHER BACKDOOR) */}
+        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-blue-500 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
               <Car className="w-5 h-5 text-white" />
             </div>
-            <div>
-              <div className="flex items-center space-x-1.5">
-                <h1 className="font-extrabold text-sm tracking-tight text-white">{currentDriver.name}</h1>
-              </div>
-              <p className="text-[10px] text-slate-400 font-medium">
+            <div className="min-w-0">
+              <h1 className="font-extrabold text-sm tracking-tight text-white truncate">{currentDriver.name}</h1>
+              <p className="text-[10px] text-slate-400 font-medium truncate">
                 {currentDriver.vehicleType} • {currentDriver.licensePlate}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-2 shrink-0">
             <button
               onClick={toggleOnline}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1 ${
+              className={`px-2.5 py-1 text-xs font-semibold rounded-xl transition-all duration-200 border flex items-center gap-1.5 ${
                 isOnline
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`}></span>
               <span>{isOnline ? 'Online' : 'Offline'}</span>
             </button>
 
-            <button
-              onClick={onSwitchToDispatcher}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
-              title="Open Dispatcher View"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5 text-indigo-400" />
-            </button>
-
+            {/* SECURE LOGOUT ONLY - NO DISPATCHER SWITCHER */}
             <button
               onClick={onLogout}
               className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 border border-slate-700 transition"
               title="Sign Out"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
@@ -465,7 +453,7 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
                 <div className="text-center py-10 px-4 bg-slate-800/30 rounded-2xl border border-dashed border-slate-800">
                   <WifiOff className="w-8 h-8 text-slate-500 mx-auto mb-2" />
                   <h3 className="text-sm font-bold text-slate-300">You are currently offline</h3>
-                  <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Toggle your status to "Online" in header to view available jobs.</p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">Toggle status to "Online" in header to view available jobs.</p>
                   <button
                     onClick={toggleOnline}
                     className="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-lg shadow-indigo-600/30"
@@ -773,7 +761,7 @@ export default function DriverApp({ jobs, auth, onLogout, onSwitchToDispatcher }
           </button>
         </nav>
 
-        {/* PHOTO PROOF MODAL SIMULATOR */}
+        {/* PHOTO PROOF MODAL */}
         {photoModalJobId && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
             <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-4">

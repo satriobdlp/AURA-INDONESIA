@@ -124,22 +124,6 @@ export default function App() {
     localStorage.removeItem('aura_auth_session');
   };
 
-  const switchToDriver = () => {
-    const activeDriver = (drivers.length > 0 ? drivers : INITIAL_DRIVERS)[0];
-    const driverSession = { role: 'driver', user: activeDriver };
-    setAuth(driverSession);
-    localStorage.setItem('aura_auth_session', JSON.stringify(driverSession));
-  };
-
-  const switchToDispatcher = () => {
-    const dispatcherSession = { 
-      role: 'dispatcher', 
-      user: { name: DISPATCHER_CREDENTIALS.name, email: DISPATCHER_CREDENTIALS.email } 
-    };
-    setAuth(dispatcherSession);
-    localStorage.setItem('aura_auth_session', JSON.stringify(dispatcherSession));
-  };
-
   // 1. NOT LOGGED IN
   if (!auth) {
     return <LoginScreen onLogin={handleLogin} drivers={drivers} />;
@@ -153,7 +137,6 @@ export default function App() {
         drivers={drivers}
         auth={auth} 
         onLogout={handleLogout} 
-        onSwitchToDriver={switchToDriver} 
       />
     );
   }
@@ -164,7 +147,6 @@ export default function App() {
       jobs={jobs} 
       auth={auth} 
       onLogout={handleLogout} 
-      onSwitchToDispatcher={switchToDispatcher} 
     />
   );
 }
