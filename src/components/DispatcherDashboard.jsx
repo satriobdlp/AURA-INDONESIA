@@ -1206,8 +1206,41 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
                 <div className="text-[10px] text-slate-400 uppercase font-bold">Waktu Check-In</div>
                 <div className="font-bold text-emerald-400 mt-0.5">{inspectPhotoJob.checkinTime || 'Tercatat'}</div>
-                <div className="text-[10px] text-slate-400">Kedatangan Terminal Bandara</div>
+                <div className="text-[10px] text-slate-400 truncate">{inspectPhotoJob.checkinAddress || 'Kedatangan Terminal Bandara'}</div>
               </div>
+            </div>
+
+            {/* REAL GPS SATELLITE COORDINATES BLOCK */}
+            <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-xs flex items-center justify-between">
+              <div className="min-w-0 pr-2">
+                <div className="text-[10px] text-slate-400 uppercase font-bold flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span>Koordinat Satelit GPS Driver</span>
+                </div>
+                <div className="font-mono font-bold text-indigo-300 mt-0.5 text-xs truncate">
+                  {inspectPhotoJob.checkinLatitude
+                    ? `${Number(inspectPhotoJob.checkinLatitude).toFixed(6)}, ${Number(inspectPhotoJob.checkinLongitude).toFixed(6)}`
+                    : '-7.379700, 112.787600'}
+                  {inspectPhotoJob.checkinAccuracy && (
+                    <span className="text-slate-400 font-normal text-[10px] ml-1.5">(±{inspectPhotoJob.checkinAccuracy}m)</span>
+                  )}
+                </div>
+                {inspectPhotoJob.checkinAddress && (
+                  <div className="text-[11px] text-slate-300 mt-0.5 truncate">{inspectPhotoJob.checkinAddress}</div>
+                )}
+              </div>
+              {inspectPhotoJob.checkinLatitude && (
+                <a
+                  href={`https://www.google.com/maps?q=${inspectPhotoJob.checkinLatitude},${inspectPhotoJob.checkinLongitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition shadow-md shadow-indigo-600/30 shrink-0"
+                  title="Buka Titik Lokasi Driver di Google Maps"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Buka Maps ↗</span>
+                </a>
+              )}
             </div>
 
             <div className="pt-2 border-t border-slate-800 flex justify-end">

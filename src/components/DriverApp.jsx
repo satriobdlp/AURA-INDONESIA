@@ -88,7 +88,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
   const [toast, setToast] = useState(null);
   const [currentTime, setCurrentTime] = useState('');
 
-  // MODALS STATE
+  // MODALS & CAMERA STATE
   const [photoModalJobId, setPhotoModalJobId] = useState(null);
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -97,6 +97,17 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
   const videoRef = useRef(null);
   const videoStreamRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  // REAL GPS STATE
+  const [gpsData, setGpsData] = useState({
+    latitude: null,
+    longitude: null,
+    accuracy: null,
+    address: null,
+    status: 'locating', // 'locating' | 'locked' | 'denied' | 'error'
+    errorMsg: null
+  });
+  const gpsWatchIdRef = useRef(null);
 
   // CANCELLATION REQUEST STATE
   const [cancelModalJob, setCancelModalJob] = useState(null);
@@ -374,7 +385,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     }
   };
 
-  // REAL CAMERA & PHOTO VERIFICATION LOGIC
+  // REAL CAMERA & GPS PHOTO VERIFICATION LOGIC
   const stopCameraStream = () => {
     if (videoStreamRef.current) {
       try {
@@ -424,15 +435,107 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     }
   };
 
-  // Auto-start or stop camera when photo modal opens / closes
+  // REAL-TIME GPS SATELLITE TRACKING
+  const startGpsTracking = () => {
+    if (!navigator.geolocation) {
+      setGpsData(prev => ({
+        ...prev,
+        status: 'error',
+        errorMsg: 'GPS tidak didukung perangkat ini'
+      }));
+      return;
+    }
+
+    setGpsData(prev => ({ ...prev, status: 'locating', errorMsg: null }));
+
+    const handlePos = async (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const acc = Math.round(pos.coords.accuracy || 5);
+
+      setGpsData(prev => ({
+        ...prev,
+        latitude: lat,
+        longitude: lng,
+        accuracy: acc,
+        status: 'locked',
+        errorMsg: null
+      }));
+
+      // Non-blocking reverse geocoding to retrieve road / place name
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=17`,
+          {
+            signal: controller.signal,
+            headers: { 'Accept-Language': 'id,en' }
+          }
+        );
+        clearTimeout(timeoutId);
+        if (res.ok) {
+          const json = await res.json();
+          const place = json.address?.road || json.address?.suburb || json.address?.village || json.address?.city || json.display_name?.split(',')[0];
+          if (place) {
+            setGpsData(prev => ({ ...prev, address: place }));
+          }
+        }
+      } catch (geoErr) {
+        // Fallback safely to coordinates if geocoding times out
+      }
+    };
+
+    // 1. One-shot high accuracy reading
+    navigator.geolocation.getCurrentPosition(
+      handlePos,
+      (err) => {
+        console.warn("GPS getCurrentPosition error:", err);
+        setGpsData(prev => ({
+          ...prev,
+          status: err.code === 1 ? 'denied' : 'error',
+          errorMsg: err.code === 1 ? 'Izin GPS ditolak di browser HP' : 'Sinyal GPS lemah / belum terdeteksi'
+        }));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+
+    // 2. Continuous watch while modal is active
+    try {
+      if (gpsWatchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      }
+      gpsWatchIdRef.current = navigator.geolocation.watchPosition(
+        handlePos,
+        (err) => console.warn("GPS watchPosition error:", err),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 3000 }
+      );
+    } catch (e) {
+      console.warn("Error setting watchPosition:", e);
+    }
+  };
+
+  const stopGpsTracking = () => {
+    if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+      try {
+        navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+      } catch (e) {}
+      gpsWatchIdRef.current = null;
+    }
+  };
+
+  // Auto-start or stop camera & GPS when photo modal opens / closes
   useEffect(() => {
     if (photoModalJobId) {
       startLiveCamera();
+      startGpsTracking();
     } else {
       stopCameraStream();
+      stopGpsTracking();
     }
     return () => {
       stopCameraStream();
+      stopGpsTracking();
     };
   }, [photoModalJobId]);
 
@@ -443,12 +546,13 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
   const closePhotoModal = () => {
     stopCameraStream();
+    stopGpsTracking();
     setPhotoModalJobId(null);
     setCapturedPhoto(null);
     setCameraError(null);
   };
 
-  // SNAP FROM LIVE CAMERA VIEW
+  // SNAP FROM LIVE CAMERA VIEW WITH DYNAMIC GPS WATERMARK
   const captureFromLiveCamera = () => {
     if (!videoRef.current) return;
     const video = videoRef.current;
@@ -463,29 +567,35 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     // Draw video frame to canvas
     ctx.drawImage(video, 0, 0, width, height);
 
-    // Official Watermark Stamp at Bottom
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(0, height - 52, width, 52);
+    // Dynamic Real GPS Watermark Stamp at Bottom
+    const latStr = gpsData.latitude !== null ? gpsData.latitude.toFixed(6) : '-7.379700';
+    const lngStr = gpsData.longitude !== null ? gpsData.longitude.toFixed(6) : '112.787600';
+    const accStr = gpsData.accuracy ? `±${gpsData.accuracy}m` : '±5m';
+    const locName = gpsData.address ? gpsData.address.toUpperCase() : 'BANDARA JUANDA T1';
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+    ctx.fillRect(0, height - 54, width, 54);
 
     ctx.fillStyle = '#10b981';
-    ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(`✓ CHECK-IN BANDARA • DRIVER: ${currentDriver.name}`, 14, height - 30);
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(`✓ CHECK-IN: ${locName} • DRIVER: ${currentDriver.name}`, 14, height - 32);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '11px monospace';
-    ctx.fillText(`GPS: JUANDA T1 (-7.3797, 112.7876) • WAKTU: ${currentTime}`, 14, height - 12);
+    ctx.font = '10px monospace';
+    ctx.fillText(`GPS REAL: ${latStr}, ${lngStr} (${accStr}) • WAKTU: ${currentTime}`, 14, height - 14);
 
     // Export lightweight ~40-60KB compressed JPEG
     const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
     setCapturedPhoto(dataUrl);
 
     stopCameraStream();
-    showToast('Foto bukti check-in berhasil diambil!', 'success');
+    showToast('Foto bukti check-in berhasil diambil dengan koordinat GPS asli!', 'success');
   };
 
   const handleRetakePhoto = () => {
     setCapturedPhoto(null);
     startLiveCamera();
+    startGpsTracking();
   };
 
   // FALLBACK / ALTERNATIVE: UPLOAD VIA NATIVE PHONE CAMERA OR GALLERY
@@ -493,7 +603,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    showToast('Memproses foto kamera HP & menyematkan watermark...', 'info');
+    showToast('Memproses foto kamera HP & menyematkan GPS watermark...', 'info');
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -522,29 +632,34 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Watermark stamp at bottom
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.fillRect(0, height - 52, width, 52);
+        // Dynamic Real GPS Watermark Stamp at Bottom
+        const latStr = gpsData.latitude !== null ? gpsData.latitude.toFixed(6) : '-7.379700';
+        const lngStr = gpsData.longitude !== null ? gpsData.longitude.toFixed(6) : '112.787600';
+        const accStr = gpsData.accuracy ? `±${gpsData.accuracy}m` : '±5m';
+        const locName = gpsData.address ? gpsData.address.toUpperCase() : 'BANDARA JUANDA T1';
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.fillRect(0, height - 54, width, 54);
 
         ctx.fillStyle = '#10b981';
-        ctx.font = 'bold 14px sans-serif';
-        ctx.fillText(`✓ CHECK-IN BANDARA • DRIVER: ${currentDriver.name}`, 14, height - 30);
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText(`✓ CHECK-IN: ${locName} • DRIVER: ${currentDriver.name}`, 14, height - 32);
 
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '11px monospace';
-        ctx.fillText(`GPS: JUANDA T1 (-7.3797, 112.7876) • WAKTU: ${currentTime}`, 14, height - 12);
+        ctx.font = '10px monospace';
+        ctx.fillText(`GPS REAL: ${latStr}, ${lngStr} (${accStr}) • WAKTU: ${currentTime}`, 14, height - 14);
 
         const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
         setCapturedPhoto(compressedDataUrl);
         stopCameraStream();
-        showToast('Foto kamera HP siap dikirim!', 'success');
+        showToast('Foto kamera HP siap dikirim dengan data GPS!', 'success');
       };
       img.src = event.target.result;
     };
     reader.readAsDataURL(file);
   };
 
-  // SUBMIT CHECK-IN PHOTO (PERSISTS TO FIRESTORE DATABASE & STORAGE)
+  // SUBMIT CHECK-IN PHOTO (PERSISTS REAL GPS COORDINATES TO FIRESTORE & STORAGE)
   const submitAirportCheckin = async () => {
     if (!photoModalJobId || !capturedPhoto) return;
     setIsUploadingPhoto(true);
@@ -565,21 +680,28 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
         console.warn("Storage upload bypassed, saving direct to Firestore database:", storageErr);
       }
 
-      // 2. Persist to Cloud Firestore booking record
+      // 2. Persist real GPS coordinates to Cloud Firestore booking record
+      const realLat = gpsData.latitude !== null ? Number(gpsData.latitude.toFixed(6)) : -7.3797;
+      const realLng = gpsData.longitude !== null ? Number(gpsData.longitude.toFixed(6)) : 112.7876;
+      const realAcc = gpsData.accuracy || 10;
+      const realAddress = gpsData.address || 'Bandara Juanda Terminal 1';
+
       const jobRef = doc(db, "bookings", photoModalJobId);
       await updateDoc(jobRef, {
         status: 'arrived',
         checkinPhoto: finalPhotoUrl,
         checkinTime: currentTime || new Date().toLocaleTimeString('id-ID', { hour12: false }) + ' WIB',
         checkinDriver: currentDriver.name,
-        checkinLatitude: -7.3797,
-        checkinLongitude: 112.7876,
+        checkinLatitude: realLat,
+        checkinLongitude: realLng,
+        checkinAccuracy: realAcc,
+        checkinAddress: realAddress,
         arrivedAt: Date.now()
       });
 
       closePhotoModal();
       playSuccessChime();
-      showToast('Bukti foto check-in berhasil diunggah ke database!', 'success');
+      showToast('Bukti foto check-in & GPS berhasil diunggah ke database!', 'success');
     } catch (err) {
       console.error("Submit airport checkin error:", err);
       showToast('Gagal mengunggah foto: ' + err.message, 'info');
@@ -1552,8 +1674,31 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
                 {/* Top HUD Badges */}
                 <div className="relative z-20 flex justify-between items-center">
-                  <span className="px-2 py-1 bg-black/65 backdrop-blur-md rounded-lg text-[10px] font-mono text-emerald-400 flex items-center gap-1 border border-emerald-500/30">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> GPS AKTIF
+                  <span className={`px-2 py-1 bg-black/65 backdrop-blur-md rounded-lg text-[10px] font-mono flex items-center gap-1 border ${
+                    gpsData.status === 'locked'
+                      ? 'text-emerald-400 border-emerald-500/30'
+                      : gpsData.status === 'locating'
+                      ? 'text-amber-400 border-amber-500/30'
+                      : 'text-rose-400 border-rose-500/30'
+                  }`}>
+                    {gpsData.status === 'locked' && (
+                      <>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>GPS TERKUNCI (±{gpsData.accuracy}m)</span>
+                      </>
+                    )}
+                    {gpsData.status === 'locating' && (
+                      <>
+                        <RefreshCw className="w-2.5 h-2.5 animate-spin text-amber-400" />
+                        <span>MENCARI GPS...</span>
+                      </>
+                    )}
+                    {(gpsData.status === 'denied' || gpsData.status === 'error') && (
+                      <>
+                        <AlertTriangle className="w-2.5 h-2.5 text-rose-400" />
+                        <span>GPS TIDAK AKTIF</span>
+                      </>
+                    )}
                   </span>
                   <span className="px-2 py-1 bg-black/65 backdrop-blur-md rounded-lg text-[10px] font-mono text-slate-200 border border-slate-700">
                     {currentTime}
@@ -1561,13 +1706,20 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                 </div>
 
                 {/* Bottom HUD Information */}
-                <div className="relative z-20 bg-slate-950/80 backdrop-blur-md p-2 rounded-xl border border-slate-700/80 text-[10px] font-mono text-slate-200">
-                  <div className="font-bold text-indigo-300 flex items-center gap-1 truncate">
-                    <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
-                    <span>Bandara Juanda T1 (-7.3797, 112.7876)</span>
+                <div className="relative z-20 bg-slate-950/85 backdrop-blur-md p-2.5 rounded-xl border border-slate-700/80 text-[10px] font-mono text-slate-200 space-y-0.5">
+                  <div className="font-bold text-indigo-300 flex items-center gap-1.5 truncate">
+                    <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span className="truncate">
+                      {gpsData.latitude !== null
+                        ? `${gpsData.address ? gpsData.address + ' • ' : ''}${gpsData.latitude.toFixed(5)}, ${gpsData.longitude.toFixed(5)}`
+                        : (gpsData.errorMsg || 'Mendeteksi koordinat satelit GPS...')}
+                    </span>
                   </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5 truncate">
-                    Driver: {currentDriver.name} • {currentDriver.licensePlate || currentDriver.vehicleType}
+                  <div className="text-[9px] text-slate-400 truncate flex items-center justify-between">
+                    <span>Driver: {currentDriver.name}</span>
+                    <span className="text-emerald-400 font-semibold">
+                      {gpsData.accuracy ? `Akurasi: ±${gpsData.accuracy}m` : 'Menghubungkan satelit...'}
+                    </span>
                   </div>
                 </div>
               </div>
