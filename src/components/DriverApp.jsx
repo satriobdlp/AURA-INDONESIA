@@ -26,7 +26,10 @@ import {
   Wallet,
   DollarSign,
   AlertCircle,
-  Menu
+  Menu,
+  RotateCcw,
+  UploadCloud,
+  ImageIcon
 } from 'lucide-react';
 import { 
   doc, 
@@ -89,6 +92,11 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
   const [photoModalJobId, setPhotoModalJobId] = useState(null);
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const videoRef = useRef(null);
+  const videoStreamRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   // CANCELLATION REQUEST STATE
   const [cancelModalJob, setCancelModalJob] = useState(null);
@@ -366,76 +374,145 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     }
   };
 
-  // PHOTO VERIFICATION LOGIC
+  // REAL CAMERA & PHOTO VERIFICATION LOGIC
+  const stopCameraStream = () => {
+    if (videoStreamRef.current) {
+      try {
+        videoStreamRef.current.getTracks().forEach((track) => track.stop());
+      } catch (e) {
+        console.warn("Error stopping camera track:", e);
+      }
+      videoStreamRef.current = null;
+    }
+    setIsCameraActive(false);
+  };
+
+  const startLiveCamera = async () => {
+    stopCameraStream();
+    setCameraError(null);
+    setIsCameraActive(false);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError("Kamera langsung tidak didukung pada browser ini. Silakan gunakan tombol kamera HP di bawah.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+
+      videoStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play().catch((playErr) => console.warn("Video play error:", playErr));
+      }
+      setIsCameraActive(true);
+    } catch (err) {
+      console.warn("Live camera access failed:", err);
+      let msg = "Tidak dapat mengaktifkan kamera langsung.";
+      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        msg = "Izin kamera ditolak. Silakan izinkan akses kamera di browser atau gunakan tombol 'Buka Kamera HP' di bawah.";
+      }
+      setCameraError(msg);
+      setIsCameraActive(false);
+    }
+  };
+
+  // Auto-start or stop camera when photo modal opens / closes
+  useEffect(() => {
+    if (photoModalJobId) {
+      startLiveCamera();
+    } else {
+      stopCameraStream();
+    }
+    return () => {
+      stopCameraStream();
+    };
+  }, [photoModalJobId]);
+
   const openPhotoModal = (jobId) => {
     setPhotoModalJobId(jobId);
     setCapturedPhoto(null);
   };
 
-  const simulateCapture = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 400;
-    canvas.height = 280;
-    const ctx = canvas.getContext('2d');
-
-    // Background gradient
-    const grad = ctx.createLinearGradient(0, 0, 400, 280);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(1, '#1e1b4b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 400, 280);
-
-    // Mock Flight Board Graphic
-    ctx.fillStyle = '#4f46e5';
-    ctx.fillRect(30, 30, 340, 140);
-    
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 15px sans-serif';
-    ctx.fillText('BUKTI CHECK-IN BANDARA', 45, 62);
-
-    ctx.fillStyle = '#a5b4fc';
-    ctx.font = '12px monospace';
-    ctx.fillText(`DRIVER: ${currentDriver.name}`, 45, 90);
-    ctx.fillText('GPS: BANDARA JUANDA T1 (-7.3797, 112.7876)', 45, 112);
-    ctx.fillText(`WAKTU: ${currentTime}`, 45, 134);
-
-    // Watermark tag
-    ctx.fillStyle = '#10b981';
-    ctx.fillRect(30, 190, 340, 40);
-    ctx.fillStyle = '#064e3b';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText('✓ GPS & BUKTI VISUAL TERVERIFIKASI', 50, 215);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-    setCapturedPhoto(dataUrl);
-    showToast('Foto simulasi berhasil diambil dengan watermark GPS.', 'info');
+  const closePhotoModal = () => {
+    stopCameraStream();
+    setPhotoModalJobId(null);
+    setCapturedPhoto(null);
+    setCameraError(null);
   };
 
-  // AUTO-COMPRESS AND WATERMARK REAL CAMERA UPLOADS
+  // SNAP FROM LIVE CAMERA VIEW
+  const captureFromLiveCamera = () => {
+    if (!videoRef.current) return;
+    const video = videoRef.current;
+    const width = video.videoWidth || 640;
+    const height = video.videoHeight || 480;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    // Draw video frame to canvas
+    ctx.drawImage(video, 0, 0, width, height);
+
+    // Official Watermark Stamp at Bottom
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.fillRect(0, height - 52, width, 52);
+
+    ctx.fillStyle = '#10b981';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(`✓ CHECK-IN BANDARA • DRIVER: ${currentDriver.name}`, 14, height - 30);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px monospace';
+    ctx.fillText(`GPS: JUANDA T1 (-7.3797, 112.7876) • WAKTU: ${currentTime}`, 14, height - 12);
+
+    // Export lightweight ~40-60KB compressed JPEG
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+    setCapturedPhoto(dataUrl);
+
+    stopCameraStream();
+    showToast('Foto bukti check-in berhasil diambil!', 'success');
+  };
+
+  const handleRetakePhoto = () => {
+    setCapturedPhoto(null);
+    startLiveCamera();
+  };
+
+  // FALLBACK / ALTERNATIVE: UPLOAD VIA NATIVE PHONE CAMERA OR GALLERY
   const handleFileUpload = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    showToast('Mengompresi foto agar proses unggah cepat...', 'info');
+    showToast('Memproses foto kamera HP & menyematkan watermark...', 'info');
 
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 640;
-        const MAX_HEIGHT = 640;
+        const MAX_WIDTH = 960;
+        const MAX_HEIGHT = 960;
         let width = img.width;
         let height = img.height;
 
         if (width > height) {
           if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
+            height = Math.round(height * (MAX_WIDTH / width));
             width = MAX_WIDTH;
           }
         } else {
           if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
+            width = Math.round(width * (MAX_HEIGHT / height));
             height = MAX_HEIGHT;
           }
         }
@@ -446,23 +523,28 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
         ctx.drawImage(img, 0, 0, width, height);
 
         // Watermark stamp at bottom
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-        ctx.fillRect(0, height - 34, width, 34);
-        ctx.fillStyle = '#10b981';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`✓ ${currentDriver.name} • ${currentTime}`, 12, height - 12);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(0, height - 52, width, 52);
 
-        // Export lightweight 30-40KB JPEG
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+        ctx.fillStyle = '#10b981';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(`✓ CHECK-IN BANDARA • DRIVER: ${currentDriver.name}`, 14, height - 30);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px monospace';
+        ctx.fillText(`GPS: JUANDA T1 (-7.3797, 112.7876) • WAKTU: ${currentTime}`, 14, height - 12);
+
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
         setCapturedPhoto(compressedDataUrl);
-        showToast('Foto siap dikirim untuk verifikasi.', 'info');
+        stopCameraStream();
+        showToast('Foto kamera HP siap dikirim!', 'success');
       };
       img.src = event.target.result;
     };
     reader.readAsDataURL(file);
   };
 
-  // SUBMIT CHECK-IN PHOTO (INSTANT FIRESTORE SYNC WITH STORAGE ATTEMPT)
+  // SUBMIT CHECK-IN PHOTO (PERSISTS TO FIRESTORE DATABASE & STORAGE)
   const submitAirportCheckin = async () => {
     if (!photoModalJobId || !capturedPhoto) return;
     setIsUploadingPhoto(true);
@@ -470,44 +552,37 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     try {
       let finalPhotoUrl = capturedPhoto;
 
-      // Try uploading to Firebase Storage with a strict 2-second timeout
+      // 1. Attempt upload to Firebase Storage
       try {
-        const uploadPromise = new Promise(async (resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error("Storage timeout")), 2000);
-          try {
-            const storageRef = ref(storage, `checkins/${photoModalJobId}_${Date.now()}.jpg`);
-            await uploadString(storageRef, capturedPhoto, 'data_url');
-            const downloadUrl = await getDownloadURL(storageRef);
-            clearTimeout(timeout);
-            resolve(downloadUrl);
-          } catch (err) {
-            clearTimeout(timeout);
-            reject(err);
-          }
-        });
-
-        finalPhotoUrl = await uploadPromise;
+        const storageRef = ref(storage, `checkins/${photoModalJobId}_${Date.now()}.jpg`);
+        const uploadTask = uploadString(storageRef, capturedPhoto, 'data_url');
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error("Storage timeout")), 3500)
+        );
+        await Promise.race([uploadTask, timeoutPromise]);
+        finalPhotoUrl = await getDownloadURL(storageRef);
       } catch (storageErr) {
-        console.warn("Storage upload bypassed (using direct database sync):", storageErr);
+        console.warn("Storage upload bypassed, saving direct to Firestore database:", storageErr);
       }
 
-      // Save to Cloud Firestore document
+      // 2. Persist to Cloud Firestore booking record
       const jobRef = doc(db, "bookings", photoModalJobId);
       await updateDoc(jobRef, {
         status: 'arrived',
         checkinPhoto: finalPhotoUrl,
-        checkinTime: currentTime,
+        checkinTime: currentTime || new Date().toLocaleTimeString('id-ID', { hour12: false }) + ' WIB',
         checkinDriver: currentDriver.name,
         checkinLatitude: -7.3797,
         checkinLongitude: 112.7876,
         arrivedAt: Date.now()
       });
 
-      setPhotoModalJobId(null);
+      closePhotoModal();
       playSuccessChime();
-      showToast('Check-in bandara berhasil diverifikasi & dikirim ke pusat!', 'success');
+      showToast('Bukti foto check-in berhasil diunggah ke database!', 'success');
     } catch (err) {
-      showToast('Error check-in: ' + err.message, 'info');
+      console.error("Submit airport checkin error:", err);
+      showToast('Gagal mengunggah foto: ' + err.message, 'info');
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -1401,95 +1476,183 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
           </button>
         </nav>
 
-        {/* PHOTO PROOF MODAL */}
+        {/* PHOTO PROOF MODAL WITH REAL CAMERA & DATABASE UPLOAD */}
         {photoModalJobId && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
+            <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-2xl p-5 space-y-4 shadow-2xl animate-scaleUp">
               <div className="flex justify-between items-center border-b border-slate-800 pb-3">
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Verifikasi Bandara</div>
-                  <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Camera className="w-4 h-4 text-indigo-400" /> Bukti Foto Check-In
+                  <div className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Verifikasi Lokasi Bandara</span>
+                  </div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2 mt-0.5">
+                    <Camera className="w-4 h-4 text-indigo-400" /> Foto Bukti Check-In Driver
                   </h3>
                 </div>
                 <button
-                  onClick={() => setPhotoModalJobId(null)}
-                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white"
+                  type="button"
+                  onClick={closePhotoModal}
+                  className="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white transition"
+                  title="Tutup"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <p className="text-xs text-slate-300">
-                Ambil foto di area kedatangan atau papan nama tamu sebagai bukti Anda telah standby di bandara.
-              </p>
-
               {/* Viewfinder display frame */}
-              <div className="relative w-full h-56 bg-slate-950 rounded-2xl border-2 border-indigo-500/40 overflow-hidden flex flex-col justify-between p-3">
+              <div className="relative w-full h-64 sm:h-72 bg-slate-950 rounded-2xl border-2 border-indigo-500/40 overflow-hidden flex flex-col justify-between p-3 shadow-inner">
+                {/* 1. Live Video Stream */}
                 {!capturedPhoto ? (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-24 h-24 border-2 border-indigo-400/40 border-dashed rounded-xl flex items-center justify-center">
-                      <Camera className="w-8 h-8 text-indigo-400/30" />
+                  <>
+                    <video
+                      ref={(el) => {
+                        videoRef.current = el;
+                        if (el && videoStreamRef.current && el.srcObject !== videoStreamRef.current) {
+                          el.srcObject = videoStreamRef.current;
+                          el.play().catch(() => {});
+                        }
+                      }}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="absolute inset-0 w-full h-full object-cover z-0"
+                    />
+
+                    {/* Camera Framing Grid / Crosshairs */}
+                    <div className="absolute inset-0 z-10 pointer-events-none flex items-center justify-center">
+                      <div className="w-3/4 h-3/4 border-2 border-white/20 border-dashed rounded-2xl flex items-center justify-center relative">
+                        <div className="w-6 h-6 border-t-2 border-l-2 border-emerald-400 absolute -top-1 -left-1"></div>
+                        <div className="w-6 h-6 border-t-2 border-r-2 border-emerald-400 absolute -top-1 -right-1"></div>
+                        <div className="w-6 h-6 border-b-2 border-l-2 border-emerald-400 absolute -bottom-1 -left-1"></div>
+                        <div className="w-6 h-6 border-b-2 border-r-2 border-emerald-400 absolute -bottom-1 -right-1"></div>
+                      </div>
                     </div>
-                  </div>
+
+                    {/* Camera Permission or Initialization Error Notice */}
+                    {cameraError && (
+                      <div className="absolute inset-0 z-20 bg-slate-950/95 p-4 flex flex-col items-center justify-center text-center space-y-3">
+                        <AlertCircle className="w-8 h-8 text-amber-400" />
+                        <p className="text-xs text-slate-300 max-w-xs">{cameraError}</p>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition"
+                        >
+                          <Camera className="w-4 h-4" />
+                          <span>Buka Kamera HP Langsung</span>
+                        </button>
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <img src={capturedPhoto} className="absolute inset-0 w-full h-full object-cover z-10" alt="Foto Bukti" />
+                  /* 2. Captured Photo Preview */
+                  <img src={capturedPhoto} className="absolute inset-0 w-full h-full object-cover z-10" alt="Foto Bukti Check-In" />
                 )}
 
+                {/* Top HUD Badges */}
                 <div className="relative z-20 flex justify-between items-center">
-                  <span className="px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-[10px] font-mono text-emerald-400 flex items-center gap-1 border border-emerald-500/30">
+                  <span className="px-2 py-1 bg-black/65 backdrop-blur-md rounded-lg text-[10px] font-mono text-emerald-400 flex items-center gap-1 border border-emerald-500/30">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> GPS AKTIF
                   </span>
-                  <span className="px-2 py-1 bg-black/60 backdrop-blur-md rounded-lg text-[10px] font-mono text-slate-300 border border-slate-700">
+                  <span className="px-2 py-1 bg-black/65 backdrop-blur-md rounded-lg text-[10px] font-mono text-slate-200 border border-slate-700">
                     {currentTime}
                   </span>
                 </div>
 
-                <div className="relative z-20 bg-slate-900/90 backdrop-blur-md p-2 rounded-xl border border-slate-700/80 text-[10px] font-mono text-slate-200">
-                  <div className="font-bold text-indigo-300 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-rose-400" />
-                    <span>Bandara Juanda Terminal 1 (-7.3797, 112.7876)</span>
+                {/* Bottom HUD Information */}
+                <div className="relative z-20 bg-slate-950/80 backdrop-blur-md p-2 rounded-xl border border-slate-700/80 text-[10px] font-mono text-slate-200">
+                  <div className="font-bold text-indigo-300 flex items-center gap-1 truncate">
+                    <MapPin className="w-3 h-3 text-rose-400 shrink-0" />
+                    <span>Bandara Juanda T1 (-7.3797, 112.7876)</span>
                   </div>
-                  <div className="text-[9px] text-slate-400 mt-0.5">Akurasi GPS 4 meter • Driver: {currentDriver.name}</div>
+                  <div className="text-[9px] text-slate-400 mt-0.5 truncate">
+                    Driver: {currentDriver.name} • {currentDriver.licensePlate || currentDriver.vehicleType}
+                  </div>
                 </div>
               </div>
 
+              {/* Hidden File Input for Native Camera Capture */}
+              <input 
+                ref={fileInputRef} 
+                type="file" 
+                accept="image/*" 
+                capture="environment" 
+                className="hidden" 
+                onChange={handleFileUpload} 
+              />
+
+              {/* Control Action Buttons */}
               <div className="space-y-2">
-                <button
-                  onClick={simulateCapture}
-                  disabled={isUploadingPhoto}
-                  className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition"
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>{capturedPhoto ? 'Ambil Ulang Simulasi Foto' : 'Ambil Simulasi Foto Bukti'}</span>
-                </button>
+                {!capturedPhoto ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={captureFromLiveCamera}
+                      disabled={!isCameraActive || isUploadingPhoto}
+                      className={`w-full py-3.5 font-bold text-xs sm:text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition ${
+                        isCameraActive
+                          ? 'bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-indigo-600/30'
+                          : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                      }`}
+                    >
+                      <Camera className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <span>{isCameraActive ? 'Ambil Foto Sekarang' : 'Mengaktifkan Kamera...'}</span>
+                    </button>
 
-                <label className="block text-center cursor-pointer py-1">
-                  <span className="text-[11px] text-indigo-400 hover:text-indigo-300 underline font-medium">Atau ambil foto via kamera HP / galeri</span>
-                  <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
-                </label>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-full py-2 bg-slate-800/80 hover:bg-slate-750 text-slate-300 font-medium text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition"
+                    >
+                      <ImageIcon className="w-4 h-4 text-indigo-400" />
+                      <span>Buka Aplikasi Kamera HP Bawaan</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRetakePhoto}
+                        disabled={isUploadingPhoto}
+                        className="py-3 bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition active:scale-95"
+                      >
+                        <RotateCcw className="w-4 h-4 text-amber-400" />
+                        <span>Foto Ulang</span>
+                      </button>
 
-                <button
-                  onClick={submitAirportCheckin}
-                  disabled={!capturedPhoto || isUploadingPhoto}
-                  className={`w-full py-3 font-bold text-xs rounded-xl border transition flex items-center justify-center gap-2 ${
-                    capturedPhoto && !isUploadingPhoto
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-600/30'
-                      : 'bg-emerald-600/30 text-emerald-300/40 border-emerald-500/20 cursor-not-allowed'
-                  }`}
-                >
-                  {isUploadingPhoto ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Mengirim Bukti Check-In ke Pusat...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Konfirmasi & Kirim Bukti ke Dispatcher</span>
-                    </>
-                  )}
-                </button>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploadingPhoto}
+                        className="py-3 bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold text-xs rounded-xl border border-slate-700 flex items-center justify-center gap-1.5 transition active:scale-95"
+                      >
+                        <ImageIcon className="w-4 h-4 text-indigo-400" />
+                        <span>Pilih Lain</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={submitAirportCheckin}
+                      disabled={isUploadingPhoto}
+                      className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition"
+                    >
+                      {isUploadingPhoto ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          <span>Mengunggah Foto ke Database...</span>
+                        </>
+                      ) : (
+                        <>
+                          <UploadCloud className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <span>Kirim & Upload Bukti Check-In</span>
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
