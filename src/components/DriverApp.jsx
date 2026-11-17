@@ -38,7 +38,9 @@ import {
   runTransaction 
 } from "firebase/firestore";
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
-import { db, storage } from "../firebase";
+import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
+import { db, storage, auth as firebaseAuth } from "../firebase";
+import { validatePinOrPassword, mapFirebaseAuthError, MIN_PIN_LENGTH } from "../utils/authHelpers";
 import { playNotificationChime, playSuccessChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
 import { usePWAInstall } from '../utils/usePWAInstall';
 import PWAInstallModal from './PWAInstallModal';
@@ -236,50 +238,46 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
     e.preventDefault();
     setPinError('');
 
-    if (currentPinInput !== String(currentDriver.pin)) {
-      setPinError('PIN saat ini salah. Silakan periksa kembali.');
+    if (!currentPinInput.trim()) {
+      setPinError('Masukkan PIN / Password saat ini.');
       return;
     }
 
-    if (!newPinInput || newPinInput.length < 4) {
-      setPinError('PIN baru minimal harus 4 digit angka.');
-      return;
-    }
-
-    if (!/^\d+$/.test(newPinInput)) {
-      setPinError('PIN baru hanya boleh berisi angka.');
+    const pinValidation = validatePinOrPassword(newPinInput);
+    if (!pinValidation.valid) {
+      setPinError(pinValidation.error);
       return;
     }
 
     if (newPinInput !== confirmPinInput) {
-      setPinError('Konfirmasi PIN baru tidak cocok.');
+      setPinError('Konfirmasi PIN / Password baru tidak cocok.');
       return;
     }
 
     if (newPinInput === currentPinInput) {
-      setPinError('PIN baru tidak boleh sama dengan PIN saat ini.');
+      setPinError('PIN / Password baru tidak boleh sama dengan yang saat ini.');
+      return;
+    }
+
+    const fbUser = firebaseAuth.currentUser;
+    if (!fbUser || !fbUser.email) {
+      setPinError('Sesi login tidak ditemukan. Silakan keluar dan login ulang.');
       return;
     }
 
     setIsSavingPin(true);
     try {
-      const driverRef = doc(db, "drivers", currentDriver.id);
-      await updateDoc(driverRef, {
-        pin: newPinInput.trim(),
-        pinUpdatedAt: Date.now()
-      });
-
-      if (onUpdateUser) {
-        onUpdateUser({ pin: newPinInput.trim() });
-      }
+      const credential = EmailAuthProvider.credential(fbUser.email, currentPinInput.trim());
+      await reauthenticateWithCredential(fbUser, credential);
+      await updatePassword(fbUser, newPinInput.trim());
 
       setIsSavingPin(false);
       setIsPinModalOpen(false);
       playSuccessChime();
-      showToast('PIN driver berhasil diperbarui! Gunakan PIN ini saat login berikutnya.', 'success');
+      showToast('PIN / Password berhasil diperbarui secara aman di server!', 'success');
     } catch (err) {
       setIsSavingPin(false);
-      setPinError('Gagal memperbarui PIN: ' + err.message);
+      setPinError(mapFirebaseAuthError(err));
     }
   };
 
@@ -1942,11 +1940,11 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    PIN Saat Ini
+                    PIN / Password Saat Ini
                   </label>
                   <input
                     type="password"
-                    maxLength={6}
+                    maxLength={64}
                     placeholder="Masukkan PIN saat ini"
                     value={currentPinInput}
                     onChange={(e) => setCurrentPinInput(e.target.value)}
@@ -1957,12 +1955,13 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    PIN Baru (Minimal 4 Angka)
+                    PIN / Password Baru (Minimal {MIN_PIN_LENGTH} Karakter)
                   </label>
                   <input
                     type="password"
-                    maxLength={6}
-                    placeholder="Contoh: 5678"
+                    minLength={MIN_PIN_LENGTH}
+                    maxLength={64}
+                    placeholder="Minimal 6 digit angka / karakter"
                     value={newPinInput}
                     onChange={(e) => setNewPinInput(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono tracking-widest"
@@ -1972,11 +1971,12 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
-                    Konfirmasi PIN Baru
+                    Konfirmasi PIN / Password Baru
                   </label>
                   <input
                     type="password"
-                    maxLength={6}
+                    minLength={MIN_PIN_LENGTH}
+                    maxLength={64}
                     placeholder="Ketik ulang PIN baru"
                     value={confirmPinInput}
                     onChange={(e) => setConfirmPinInput(e.target.value)}

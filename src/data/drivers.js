@@ -1,40 +1,19 @@
-export const DRIVER_ROSTER = [
-  { 
-    id: 'DRV-01', 
-    name: 'Pak Budi Santoso', 
-    phone: '081234567890', 
-    pin: '1234', 
-    vehicleType: 'Innova Reborn (7-Seater)', 
-    licensePlate: 'L 1234 AB' 
-  },
-  { 
-    id: 'DRV-02', 
-    name: 'Pak Agus Prasetyo', 
-    phone: '081198765432', 
-    pin: '1234', 
-    vehicleType: 'HiAce Minibus (12-Seater)', 
-    licensePlate: 'L 5678 CD' 
-  },
-  { 
-    id: 'DRV-03', 
-    name: 'Pak Wayan Made', 
-    phone: '081322114455', 
-    pin: '1234', 
-    vehicleType: 'Avanza / Sedan (4-Seater)', 
-    licensePlate: 'DK 9012 EF' 
-  },
-  {
-    id: 'DRV-04',
-    name: 'Pak Ketut Suardana',
-    phone: '081999887766',
-    pin: '1234',
-    vehicleType: 'HiAce Commuter (14-Seater)',
-    licensePlate: 'DK 4433 GH'
-  }
+// Shared fleet configuration constants.
+// NOTE: All hardcoded credentials and plaintext PINs have been removed (SEC-03).
+// Authentication and fleet accounts are managed strictly via Firebase Auth + Firestore.
+
+export const VEHICLE_TIERS = [
+  'Avanza / Calya (4-Seater)',
+  'Innova Reborn (7-Seater)',
+  'Innova Zenix (7-Seater)',
+  'Alphard VIP (6-Seater)',
+  'HiAce Minibus (12-Seater)',
+  'HiAce Commuter (14-Seater)'
 ];
 
-export const DISPATCHER_CREDENTIALS = {
-  email: 'admin@auratrans.com',
-  pin: '8899',
-  name: 'Aura Dispatch HQ'
-};
+export const AIRPORT_HUBS = [
+  'Juanda SUB',
+  'Ngurah Rai DPS',
+  'Soekarno-Hatta CGK',
+  'Yogyakarta YIA'
+];

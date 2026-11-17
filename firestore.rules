@@ -4,38 +4,76 @@ rules_version = '2';
 // Assumed Data Model
 // ===============================================================
 //
-// Collection: bookings
-// Document ID: auto-generated or format 'JOB-xxx'
-// Fields:
-//   - id: string (required, 1-64 chars) - booking reference identifier
-//   - passenger_name: string (required, 1-100 chars) - passenger or group name
-//   - passenger_phone: string (required, 5-30 chars) - contact number
-//   - pickup_location: string (required, 1-250 chars) - pickup address / terminal
-//   - dropoff_location: string (required, 1-250 chars) - destination address
-//   - pickup_time: string (required, 1-50 chars) - scheduled pickup time description or ISO timestamp
-//   - flight_number: string (optional, 0-30 chars) - flight code (e.g. 'JT-690')
-//   - flight_status: string (optional, 0-60 chars) - flight tracking label
-//   - vehicle_type: string (required, 1-50 chars) - required fleet category
-//   - payout: number (required, > 0 and <= 100,000,000 IDR) - driver earnings
-//   - category: string (required, 1-50 chars) - operational hub (e.g. 'Juanda SUB')
-//   - status: string (required, enum: 'available', 'accepted', 'arrived', 'in_transit', 'completed', 'cancelled')
-//   - assigned_driver_id: string (optional/nullable, 0-128 chars) - driver UID
-//   - checkin_photo_url: string (optional, 0-2048 chars) - airport proof image URL
-//   - checkin_time: string or timestamp (optional) - airport arrival time
-//   - checkin_latitude: number (optional, -90 to 90) - airport GPS latitude
-//   - checkin_longitude: number (optional, -180 to 180) - airport GPS longitude
-//   - notes: string (optional, 0-1000 chars) - special handling instructions
-//   - created_at: timestamp or string (optional) - creation timestamp
+// This security rules file assumes the following Cloud Firestore structures
+// for PT Aura Indonesia Tour (strict camelCase schema with Firebase Auth):
+//
+// Collection: dispatchers
+// Document ID: Firebase Auth UID
+// Management: Strictly Console / Admin SDK managed (client writes denied)
+// Purpose: Server-managed Access Control List (ACL) for dispatcher accounts
 //
 // Collection: drivers
-// Document ID: driver UID (matches request.auth.uid)
+// Document ID: Firebase Auth UID (must equal the `id` field; NO plaintext `pin`)
 // Fields:
-//   - id: string (required, matches driver UID) - driver identifier
+//   - id: string (required, immutable, 1-128 chars, equals driverId) - driver Auth UID
 //   - name: string (required, 1-100 chars) - full driver name
 //   - phone: string (required, 5-30 chars) - driver phone number
-//   - vehicle_type: string (required, 1-50 chars) - vehicle model / tier
-//   - license_plate: string (required, 1-20 chars) - vehicle plate number
-//   - is_active: bool (required) - online/duty availability flag
+//   - authEmail: string or null (optional, <= 120 chars) - Firebase Auth email
+//   - vehicleType: string (required, 1-60 chars) - vehicle model / seat tier
+//   - licensePlate: string (required, 1-20 chars) - vehicle plate number
+//   - isActive: bool (required) - online/duty availability flag
+//   - createdAt: number (>= 0) or timestamp (optional, immutable if set) - creation time
+//   - updatedAt: number (>= 0) or timestamp (optional) - last update time
+//
+// Collection: bookings
+// Document ID: booking reference ID (e.g. 'JOB-981') or auto-generated ID
+// Fields:
+//   Core (immutable by drivers):
+//   - id: string (required, immutable, 1-64 chars) - booking reference identifier
+//   - passengerName: string (required, 1-100 chars) - passenger or group name
+//   - phone: string (required, 5-30 chars) - passenger contact number
+//   - pickupLocation: string (required, 1-250 chars) - pickup address / terminal
+//   - dropoffLocation: string (required, 1-250 chars) - destination address
+//   - time: string (required, 1-50 chars) - scheduled pickup time label
+//   - flightNumber: string (optional, <= 30 chars) - flight code (e.g. 'JT-690')
+//   - flightStatus: string (optional, <= 60 chars) - flight status label
+//   - vehicleType: string (required, 1-60 chars) - required fleet category
+//   - passengersCount: number (optional, 1-50) - passenger count
+//   - luggageCount: number (optional, 0-50) - luggage count
+//   - payout: number (required, > 0 and <= 100000000) - driver payout in IDR
+//   - category: string (required, 1-50 chars) - airport hub (e.g. 'Juanda SUB')
+//   - notes: string (optional, <= 1000 chars) - special instructions
+//   - distance: string (optional, <= 30 chars) - estimated route distance
+//   - estDuration: string (optional, <= 30 chars) - estimated route duration
+//   - createdAt: number (>= 0), timestamp, or null (optional, immutable if set)
+//
+//   Workflow / Assignment:
+//   - status: string (required, enum: 'available', 'accepted', 'arrived', 'in_transit', 'completed', 'cancelled')
+//   - assignedDriverId: string or null (optional, <= 128 chars) - assigned driver Auth UID
+//   - assignedDriverName: string or null (optional, <= 100 chars) - assigned driver name
+//   - assignedDriverPhone: string or null (optional, <= 30 chars) - assigned driver phone
+//   - assignedVehicle: string or null (optional, <= 100 chars) - assigned vehicle + plate
+//   - claimedAt: number (>= 0), timestamp, or null (optional)
+//   - updatedAt: number (>= 0), timestamp, or null (optional)
+//   - reopenedAt: number (>= 0), timestamp, or null (optional)
+//
+//   Check-in Proof:
+//   - checkinPhoto: string or null (optional, <= 300000 chars) - Storage URL or compressed JPEG data URL
+//   - checkinTime: string (<= 50 chars), timestamp, or null (optional)
+//   - checkinDriver: string or null (optional, <= 100 chars)
+//   - checkinLatitude: number (-90..90) or null (optional)
+//   - checkinLongitude: number (-180..180) or null (optional)
+//   - checkinAccuracy: number (0..100000) or null (optional)
+//   - checkinAddress: string or null (optional, <= 250 chars)
+//   - arrivedAt: number (>= 0), timestamp, or null (optional)
+//
+//   Cancellation Workflow:
+//   - cancellationRequested: bool (optional)
+//   - cancellationReason: string or null (optional, <= 500 chars)
+//   - cancellationRequestedAt: number (>= 0), timestamp, or null (optional)
+//   - cancellationDriverName: string or null (optional, <= 100 chars)
+//   - cancellationDriverId: string or null (optional, <= 128 chars)
+//   - cancellationRejectedAt: number (>= 0), timestamp, or null (optional)
 //
 // ===============================================================
 
@@ -43,200 +81,377 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Helper Functions
+    // Authentication & Role Helper Functions
     // ===============================================================
 
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
     }
 
-    // Role-Based Access Control:
-    // Admin / Dispatcher can be set via Firebase Auth Custom Claims:
-    // e.g. setCustomUserClaims(uid, { role: 'dispatcher' }) or { admin: true }
+    function uidUnchanged(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == request.auth.uid;
+    }
+
+    function uidNotModified(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == resource.data[field];
+    }
+
+    // Trusted authority sources ONLY (Auth custom claims, verified bootstrap admin email,
+    // or server/console-managed /dispatchers/{uid} ACL document).
     function isAdminOrDispatcher() {
       return isAuthenticated() && (
         request.auth.token.get('admin', false) == true ||
-        request.auth.token.get('role', '') in ['admin', 'dispatcher']
+        request.auth.token.get('role', '') in ['admin', 'dispatcher'] ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email == 'satriodwi490@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true
+        ) ||
+        exists(/databases/$(database)/documents/dispatchers/$(request.auth.uid))
       );
     }
 
-    // List of allowed field names in a booking document
-    function allowedBookingFields() {
+    // Verify caller has an active driver profile in /drivers/{uid}
+    function isActiveDriver() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/drivers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.isActive == true;
+    }
+
+    // ===============================================================
+    // Generic Validation Helpers
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isNonEmptyBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumberOrTimestamp(data, field) {
+      return !(field in data) ||
+        (data[field] is number && data[field] >= 0) ||
+        data[field] is timestamp;
+    }
+
+    function isValidNullableNumberOrTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is number && data[field] >= 0) ||
+        data[field] is timestamp;
+    }
+
+    function isCreatedAtUnchanged() {
+      return !('createdAt' in resource.data) ||
+        ('createdAt' in request.resource.data &&
+         request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    // ===============================================================
+    // Domain Validators: Drivers
+    // ===============================================================
+
+    function allowedDriverFields() {
       return [
-        'id', 'passenger_name', 'passenger_phone', 'pickup_location',
-        'dropoff_location', 'pickup_time', 'flight_number', 'flight_status',
-        'vehicle_type', 'payout', 'category', 'status', 'assigned_driver_id',
-        'checkin_photo_url', 'checkin_time', 'checkin_latitude',
-        'checkin_longitude', 'notes', 'created_at'
+        'id', 'name', 'phone', 'authEmail',
+        'vehicleType', 'licensePlate', 'isActive',
+        'createdAt', 'updatedAt'
       ];
     }
 
-    // Valid booking status values
-    function isValidStatus(status) {
+    // Validator Function Pattern: enforced on BOTH create and update
+    // Strictly disallows plaintext `pin` or any extraneous fields.
+    function isValidDriver(data) {
+      return hasOnlyAllowedFields(data, allowedDriverFields()) &&
+        hasRequiredFields(data, ['id', 'name', 'phone', 'vehicleType', 'licensePlate', 'isActive']) &&
+        isNonEmptyBoundedString(data.id, 1, 128) &&
+        isNonEmptyBoundedString(data.name, 1, 100) &&
+        isNonEmptyBoundedString(data.phone, 5, 30) &&
+        isNonEmptyBoundedString(data.vehicleType, 1, 60) &&
+        isNonEmptyBoundedString(data.licensePlate, 1, 20) &&
+        data.isActive is bool &&
+        isValidNullableString(data, 'authEmail', 120) &&
+        isValidOptionalNumberOrTimestamp(data, 'createdAt') &&
+        isValidOptionalNumberOrTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Domain Validators: Bookings
+    // ===============================================================
+
+    function allowedBookingFields() {
+      return [
+        // Core (immutable by drivers)
+        'id', 'passengerName', 'phone', 'pickupLocation', 'dropoffLocation',
+        'time', 'flightNumber', 'flightStatus', 'vehicleType',
+        'passengersCount', 'luggageCount', 'payout', 'category',
+        'notes', 'distance', 'estDuration', 'createdAt',
+        // Workflow / Assignment
+        'status', 'assignedDriverId', 'assignedDriverName',
+        'assignedDriverPhone', 'assignedVehicle',
+        'claimedAt', 'updatedAt', 'reopenedAt',
+        // Check-in proof
+        'checkinPhoto', 'checkinTime', 'checkinDriver',
+        'checkinLatitude', 'checkinLongitude', 'checkinAccuracy',
+        'checkinAddress', 'arrivedAt',
+        // Cancellation workflow
+        'cancellationRequested', 'cancellationReason',
+        'cancellationRequestedAt', 'cancellationDriverName',
+        'cancellationDriverId', 'cancellationRejectedAt'
+      ];
+    }
+
+    function isValidBookingStatus(status) {
       return status in ['available', 'accepted', 'arrived', 'in_transit', 'completed', 'cancelled'];
     }
 
-    // Comprehensive validator for booking document shape & limits
+    // Validator Function Pattern: enforced on BOTH create and update
     function isValidBooking(data) {
-      return data.keys().hasOnly(allowedBookingFields()) &&
-        // Required fields
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
-        data.passenger_name is string && data.passenger_name.size() >= 1 && data.passenger_name.size() <= 100 &&
-        data.passenger_phone is string && data.passenger_phone.size() >= 5 && data.passenger_phone.size() <= 30 &&
-        data.pickup_location is string && data.pickup_location.size() >= 1 && data.pickup_location.size() <= 250 &&
-        data.dropoff_location is string && data.dropoff_location.size() >= 1 && data.dropoff_location.size() <= 250 &&
-        data.pickup_time is string && data.pickup_time.size() >= 1 && data.pickup_time.size() <= 50 &&
-        data.vehicle_type is string && data.vehicle_type.size() >= 1 && data.vehicle_type.size() <= 50 &&
-        data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+      return hasOnlyAllowedFields(data, allowedBookingFields()) &&
+        hasRequiredFields(data, [
+          'id', 'passengerName', 'phone', 'pickupLocation', 'dropoffLocation',
+          'time', 'vehicleType', 'category', 'payout', 'status'
+        ]) &&
+        // Required fields with strict type & DoS bounds
+        isNonEmptyBoundedString(data.id, 1, 64) &&
+        isNonEmptyBoundedString(data.passengerName, 1, 100) &&
+        isNonEmptyBoundedString(data.phone, 5, 30) &&
+        isNonEmptyBoundedString(data.pickupLocation, 1, 250) &&
+        isNonEmptyBoundedString(data.dropoffLocation, 1, 250) &&
+        isNonEmptyBoundedString(data.time, 1, 50) &&
+        isNonEmptyBoundedString(data.vehicleType, 1, 60) &&
+        isNonEmptyBoundedString(data.category, 1, 50) &&
         data.payout is number && data.payout > 0 && data.payout <= 100000000 &&
-        isValidStatus(data.status) &&
-        // Optional string / coordinate fields (if present, must satisfy bounds)
-        (!('flight_number' in data) || (data.flight_number is string && data.flight_number.size() <= 30)) &&
-        (!('flight_status' in data) || (data.flight_status is string && data.flight_status.size() <= 60)) &&
-        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
-        (!('assigned_driver_id' in data) || data.assigned_driver_id == null || (data.assigned_driver_id is string && data.assigned_driver_id.size() <= 128)) &&
-        (!('checkin_photo_url' in data) || data.checkin_photo_url == null || (data.checkin_photo_url is string && data.checkin_photo_url.size() <= 2048)) &&
-        (!('checkin_time' in data) || data.checkin_time == null || (data.checkin_time is string && data.checkin_time.size() <= 50) || data.checkin_time is timestamp) &&
-        (!('checkin_latitude' in data) || data.checkin_latitude == null || (data.checkin_latitude is number && data.checkin_latitude >= -90.0 && data.checkin_latitude <= 90.0)) &&
-        (!('checkin_longitude' in data) || data.checkin_longitude == null || (data.checkin_longitude is number && data.checkin_longitude >= -180.0 && data.checkin_longitude <= 180.0)) &&
-        (!('created_at' in data) || data.created_at is timestamp || (data.created_at is string && data.created_at.size() <= 50));
+        isValidBookingStatus(data.status) &&
+        // Optional core fields
+        isValidOptionalString(data, 'flightNumber', 30) &&
+        isValidOptionalString(data, 'flightStatus', 60) &&
+        (!('passengersCount' in data) || (data.passengersCount is number && data.passengersCount >= 1 && data.passengersCount <= 50)) &&
+        (!('luggageCount' in data) || (data.luggageCount is number && data.luggageCount >= 0 && data.luggageCount <= 50)) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'distance', 30) &&
+        isValidOptionalString(data, 'estDuration', 30) &&
+        // Optional assignment fields
+        isValidNullableString(data, 'assignedDriverId', 128) &&
+        isValidNullableString(data, 'assignedDriverName', 100) &&
+        isValidNullableString(data, 'assignedDriverPhone', 30) &&
+        isValidNullableString(data, 'assignedVehicle', 100) &&
+        // Optional check-in proof fields
+        isValidNullableString(data, 'checkinPhoto', 300000) &&
+        (!('checkinTime' in data) || data.checkinTime == null || (data.checkinTime is string && data.checkinTime.size() <= 50) || data.checkinTime is timestamp) &&
+        isValidNullableString(data, 'checkinDriver', 100) &&
+        (!('checkinLatitude' in data) || data.checkinLatitude == null || (data.checkinLatitude is number && data.checkinLatitude >= -90.0 && data.checkinLatitude <= 90.0)) &&
+        (!('checkinLongitude' in data) || data.checkinLongitude == null || (data.checkinLongitude is number && data.checkinLongitude >= -180.0 && data.checkinLongitude <= 180.0)) &&
+        (!('checkinAccuracy' in data) || data.checkinAccuracy == null || (data.checkinAccuracy is number && data.checkinAccuracy >= 0 && data.checkinAccuracy <= 100000)) &&
+        isValidNullableString(data, 'checkinAddress', 250) &&
+        // Optional cancellation fields
+        (!('cancellationRequested' in data) || data.cancellationRequested is bool) &&
+        isValidNullableString(data, 'cancellationReason', 500) &&
+        isValidNullableString(data, 'cancellationDriverName', 100) &&
+        isValidNullableString(data, 'cancellationDriverId', 128) &&
+        // Optional timestamp / epoch-ms fields
+        isValidNullableNumberOrTimestamp(data, 'createdAt') &&
+        isValidNullableNumberOrTimestamp(data, 'claimedAt') &&
+        isValidNullableNumberOrTimestamp(data, 'updatedAt') &&
+        isValidNullableNumberOrTimestamp(data, 'reopenedAt') &&
+        isValidNullableNumberOrTimestamp(data, 'arrivedAt') &&
+        isValidNullableNumberOrTimestamp(data, 'cancellationRequestedAt') &&
+        isValidNullableNumberOrTimestamp(data, 'cancellationRejectedAt');
     }
 
-    // Ensure core booking job parameters cannot be modified by drivers during updates
+    // Ensure drivers can never modify core booking details
     function bookingCoreFieldsUnchanged() {
       let coreFields = [
-        'id', 'passenger_name', 'passenger_phone', 'pickup_location',
-        'dropoff_location', 'pickup_time', 'vehicle_type', 'payout',
-        'category', 'created_at'
+        'id', 'passengerName', 'phone', 'pickupLocation', 'dropoffLocation',
+        'time', 'flightNumber', 'flightStatus', 'vehicleType',
+        'passengersCount', 'luggageCount', 'payout', 'category',
+        'notes', 'distance', 'estDuration', 'createdAt'
       ];
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(coreFields);
     }
 
-    // Driver State Transitions validation:
-    // 1. Claiming: available -> accepted (atomic assignment)
+    // Driver workflow state transitions:
+    // 1. Claiming an available job (available -> accepted)
     function isDriverClaimingJob() {
       return resource.data.status == 'available' &&
         request.resource.data.status == 'accepted' &&
-        request.resource.data.assigned_driver_id == request.auth.uid &&
-        (!('assigned_driver_id' in resource.data) || resource.data.assigned_driver_id == null || resource.data.assigned_driver_id == '') &&
-        bookingCoreFieldsUnchanged();
+        (!('assignedDriverId' in resource.data) || resource.data.assignedDriverId == null || resource.data.assignedDriverId == '') &&
+        request.resource.data.assignedDriverId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'assignedDriverId', 'assignedDriverName',
+          'assignedDriverPhone', 'assignedVehicle', 'claimedAt', 'updatedAt'
+        ]);
     }
 
-    // 2. Airport Check-in: accepted -> arrived
+    // 2. Arriving at airport with photo + GPS proof (accepted -> arrived)
     function isDriverArrivingAtAirport() {
       return resource.data.status == 'accepted' &&
         request.resource.data.status == 'arrived' &&
-        resource.data.assigned_driver_id == request.auth.uid &&
-        request.resource.data.assigned_driver_id == request.auth.uid &&
-        bookingCoreFieldsUnchanged();
+        resource.data.get('assignedDriverId', null) == request.auth.uid &&
+        request.resource.data.get('assignedDriverId', null) == request.auth.uid &&
+        'checkinPhoto' in request.resource.data &&
+        request.resource.data.checkinPhoto is string &&
+        request.resource.data.checkinPhoto.size() > 0 &&
+        'checkinLatitude' in request.resource.data &&
+        request.resource.data.checkinLatitude is number &&
+        'checkinLongitude' in request.resource.data &&
+        request.resource.data.checkinLongitude is number &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'checkinPhoto', 'checkinTime', 'checkinDriver',
+          'checkinLatitude', 'checkinLongitude', 'checkinAccuracy',
+          'checkinAddress', 'arrivedAt', 'updatedAt'
+        ]);
     }
 
-    // 3. In Transit: arrived -> in_transit
+    // 3. Starting passenger transit (arrived -> in_transit)
     function isDriverStartingTransit() {
       return resource.data.status == 'arrived' &&
         request.resource.data.status == 'in_transit' &&
-        resource.data.assigned_driver_id == request.auth.uid &&
-        request.resource.data.assigned_driver_id == request.auth.uid &&
-        bookingCoreFieldsUnchanged();
+        resource.data.get('assignedDriverId', null) == request.auth.uid &&
+        request.resource.data.assignedDriverId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt'
+        ]);
     }
 
-    // 4. Ride Completion: in_transit -> completed
+    // 4. Completing the trip (in_transit -> completed)
     function isDriverCompletingRide() {
       return resource.data.status == 'in_transit' &&
         request.resource.data.status == 'completed' &&
-        resource.data.assigned_driver_id == request.auth.uid &&
-        request.resource.data.assigned_driver_id == request.auth.uid &&
-        bookingCoreFieldsUnchanged();
+        resource.data.get('assignedDriverId', null) == request.auth.uid &&
+        request.resource.data.assignedDriverId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt'
+        ]);
     }
 
-    // Driver roster validator
-    function allowedDriverFields() {
-      return ['id', 'name', 'phone', 'vehicle_type', 'license_plate', 'is_active'];
-    }
-
-    function isValidDriver(data) {
-      return data.keys().hasOnly(allowedDriverFields()) &&
-        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
-        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
-        data.vehicle_type is string && data.vehicle_type.size() >= 1 && data.vehicle_type.size() <= 50 &&
-        data.license_plate is string && data.license_plate.size() >= 1 && data.license_plate.size() <= 20 &&
-        data.is_active is bool;
+    // 5. Submitting or withdrawing a cancellation request (accepted or arrived; status unchanged)
+    function isDriverUpdatingCancellation() {
+      return resource.data.status in ['accepted', 'arrived'] &&
+        request.resource.data.status == resource.data.status &&
+        resource.data.get('assignedDriverId', null) == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'cancellationRequested', 'cancellationReason',
+          'cancellationRequestedAt', 'cancellationDriverName',
+          'cancellationDriverId', 'updatedAt'
+        ]) &&
+        'cancellationRequested' in request.resource.data &&
+        (
+          request.resource.data.cancellationRequested == false ||
+          request.resource.data.get('cancellationDriverId', null) == request.auth.uid
+        );
     }
 
     // ===============================================================
-    // Collection: bookings
+    // Collection: /dispatchers/{uid}
+    // Server / Firebase Console-managed Dispatcher ACL
     // ===============================================================
-    match /bookings/{bookingId} {
-      // Drivers can read jobs that are available to claim OR jobs assigned to them.
-      // Dispatchers / Admins can read all jobs.
-      allow get, list: if isAuthenticated() && (
-        resource.data.status == 'available' ||
-        resource.data.assigned_driver_id == request.auth.uid ||
-        isAdminOrDispatcher()
-      );
+    match /dispatchers/{uid} {
+      // Users can check their own dispatcher ACL entry; admins/dispatchers can read all
+      allow get: if isOwner(uid) || isAdminOrDispatcher();
+      allow list: if isAdminOrDispatcher();
 
-      // Only dispatchers/admins can create new bookings.
-      // Validator Function Pattern enforced.
-      allow create: if isAuthenticated() &&
-        isAdminOrDispatcher() &&
-        isValidBooking(request.resource.data);
+      // Strictly managed via Firebase Console / Admin SDK to prevent privilege escalation
+      allow create, update, delete: if false;
+    }
 
-      // Updates:
-      // - Dispatchers/admins can update any booking (validating full schema).
-      // - Drivers can advance the workflow status on their own jobs (or claim available ones).
-      // Validator Function Pattern strictly enforced on both create and update.
-      allow update: if isAuthenticated() &&
-        isValidBooking(request.resource.data) && (
+    // ===============================================================
+    // Collection: /drivers/{driverId}
+    // Document ID = Firebase Auth UID; PII protected (no blanket list)
+    // ===============================================================
+    match /drivers/{driverId} {
+      // Driver can only read their own profile; admins/dispatchers can read and list all
+      allow get: if isOwner(driverId) || isAdminOrDispatcher();
+      allow list: if isAdminOrDispatcher();
+
+      // Only admins/dispatchers can onboard drivers; document `id` must match Auth UID
+      allow create: if isAdminOrDispatcher() &&
+        isValidDriver(request.resource.data) &&
+        request.resource.data.id == driverId;
+
+      // Validator Function Pattern enforced on ALL updates.
+      // Admins/dispatchers can edit driver profiles; drivers can only toggle `isActive` & `updatedAt`.
+      allow update: if isValidDriver(request.resource.data) &&
+        request.resource.data.id == resource.data.id &&
+        isCreatedAtUnchanged() && (
           isAdminOrDispatcher() ||
-          isDriverClaimingJob() ||
-          isDriverArrivingAtAirport() ||
-          isDriverStartingTransit() ||
-          isDriverCompletingRide()
+          (
+            isOwner(driverId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+          )
         );
 
-      // Deletes are strictly reserved for dispatchers/admins.
+      // Only admins/dispatchers can remove drivers
       allow delete: if isAdminOrDispatcher();
     }
 
     // ===============================================================
-    // Collection: drivers
+    // Collection: /bookings/{bookingId}
+    // Fleet Dispatch Orders (strict camelCase schema)
     // ===============================================================
-    match /drivers/{driverId} {
-      // Authenticated users (drivers and dispatchers) can view active driver roster.
-      allow get, list: if isAuthenticated();
+    match /bookings/{bookingId} {
+      // Admins/dispatchers can read all bookings.
+      // Active drivers can only read available bookings or bookings assigned to their UID.
+      allow get, list: if isAdminOrDispatcher() || (
+        isActiveDriver() && (
+          resource.data.status == 'available' ||
+          resource.data.assignedDriverId == request.auth.uid
+        )
+      );
 
-      // Dispatchers/Admins can register new drivers.
-      // Individual drivers can initialize their own profile on first login.
-      allow create: if isAuthenticated() &&
-        isValidDriver(request.resource.data) &&
-        (isOwner(driverId) || isAdminOrDispatcher()) &&
-        request.resource.data.id == driverId;
+      // Only admins/dispatchers can create bookings (full schema validated)
+      allow create: if isAdminOrDispatcher() &&
+        isValidBooking(request.resource.data);
 
-      // Drivers can toggle their online/duty status ('is_active') on their own profile.
-      // Dispatchers/Admins can update driver records.
-      allow update: if isAuthenticated() &&
-        isValidDriver(request.resource.data) &&
-        request.resource.data.id == resource.data.id && (
+      // Validator Function Pattern enforced on ALL updates.
+      // Admins/dispatchers can update any booking (keeping `id` and `createdAt` immutable).
+      // Active drivers can only perform validated state transitions on available/owned bookings.
+      allow update: if isValidBooking(request.resource.data) &&
+        request.resource.data.id == resource.data.id &&
+        isCreatedAtUnchanged() && (
           isAdminOrDispatcher() ||
           (
-            isOwner(driverId) &&
-            // Driver can only toggle 'is_active', contact and vehicle info are protected
-            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['id', 'license_plate'])
+            isActiveDriver() &&
+            bookingCoreFieldsUnchanged() && (
+              isDriverClaimingJob() ||
+              isDriverArrivingAtAirport() ||
+              isDriverStartingTransit() ||
+              isDriverCompletingRide() ||
+              isDriverUpdatingCancellation()
+            )
           )
         );
 
-      // Only dispatchers/admins can remove a driver from the roster.
+      // Only admins/dispatchers can delete bookings
       allow delete: if isAdminOrDispatcher();
     }
 
     // ===============================================================
     // Default Deny
-    // Deny access to all other paths in Firestore.
+    // Explicitly deny access to all other collections and subcollections
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;

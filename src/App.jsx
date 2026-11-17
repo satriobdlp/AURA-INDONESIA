@@ -1,74 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, setDoc, doc } from 'firebase/firestore';
-import { db } from './firebase';
+import {
+  collection,
+  onSnapshot,
+  query,
+  where,
+  doc,
+  getDoc
+} from 'firebase/firestore';
+import {
+  onAuthStateChanged,
+  getIdTokenResult,
+  signOut
+} from 'firebase/auth';
+import { db, auth as firebaseAuth } from './firebase';
+import { ADMIN_BOOTSTRAP_EMAIL } from './utils/authHelpers';
 import LoginScreen from './components/LoginScreen';
 import DriverApp from './components/DriverApp';
 import DispatcherDashboard from './components/DispatcherDashboard';
-import { DRIVER_ROSTER as INITIAL_DRIVERS, DISPATCHER_CREDENTIALS } from './data/drivers';
-
-// INITIAL SAMPLE SEED DATA
-const INITIAL_JOBS = [
-  {
-    id: 'JOB-981',
-    passengerName: 'Bpk. Hendra & Keluarga',
-    phone: '+62 812-3456-7890',
-    pickupLocation: 'Bandara Juanda - Terminal 1 Kedatangan',
-    dropoffLocation: 'Hotel Vasa Surabaya, HR Muhammad',
-    time: '14:30 WIB',
-    flightNumber: 'JT-690',
-    flightStatus: 'Mendarat (Gate A3)',
-    vehicleType: 'Avanza / Calya (4-Seater)',
-    passengersCount: 3,
-    luggageCount: 2,
-    payout: 250000,
-    distance: '19 km',
-    estDuration: '35 mnt',
-    category: 'Juanda SUB',
-    status: 'available',
-    notes: 'Tamu meminta penjemputan dengan papan nama "Aura Tour - Hendra".',
-    createdAt: Date.now()
-  },
-  {
-    id: 'JOB-982',
-    passengerName: 'Rombongan Sarah Jenkins',
-    phone: '+62 811-9876-5432',
-    pickupLocation: 'Bandara Ngurah Rai (DPS) - Kedatangan Internasional',
-    dropoffLocation: 'Ayana Resort, Jimbaran Bali',
-    time: '16:00 WITA',
-    flightNumber: 'GA-418',
-    flightStatus: 'Tepat Waktu (ETA 15:45)',
-    vehicleType: 'HiAce Minibus (12-Seater)',
-    passengersCount: 10,
-    luggageCount: 8,
-    payout: 750000,
-    distance: '14 km',
-    estDuration: '25 mnt',
-    category: 'Ngurah Rai DPS',
-    status: 'available',
-    notes: 'Rombongan VIP 10 pax dengan papan selancar & koper. Siapkan armada HiAce 12-kursi.',
-    createdAt: Date.now() - 3600000
-  },
-  {
-    id: 'JOB-983',
-    passengerName: 'Bpk. Rudi Hartono (Bisnis)',
-    phone: '+62 813-7766-5544',
-    pickupLocation: 'Bandara Juanda - Terminal 2 Kedatangan',
-    dropoffLocation: 'Hotel JW Marriott Surabaya',
-    time: '17:15 WIB',
-    flightNumber: 'GA-312',
-    flightStatus: 'Terjadwal',
-    vehicleType: 'Avanza / Calya (4-Seater)',
-    passengersCount: 2,
-    luggageCount: 2,
-    payout: 280000,
-    distance: '22 km',
-    estDuration: '40 mnt',
-    category: 'Juanda SUB',
-    status: 'available',
-    notes: 'Penjemputan eksekutif. Siapkan papan nama di pintu keluar kedatangan.',
-    createdAt: Date.now() - 7200000
-  }
-];
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -98,13 +46,13 @@ class ErrorBoundary extends React.Component {
             </p>
             <div className="pt-2 flex justify-center gap-3">
               <button
-                onClick={() => {
-                  try { localStorage.removeItem('aura_auth_session'); } catch {}
+                onClick={async () => {
+                  try { await signOut(firebaseAuth); } catch {}
                   window.location.reload();
                 }}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition"
               >
-                Reset Sesi & Login Ulang
+                Keluar & Login Ulang
               </button>
               <button
                 onClick={() => window.location.reload()}
@@ -122,19 +70,14 @@ class ErrorBoundary extends React.Component {
 }
 
 export default function App() {
-  const [auth, setAuth] = useState(() => {
-    try {
-      const saved = localStorage.getItem('aura_auth_session');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  // Server-verified Firebase Auth session (NO localStorage role trust)
+  const [authSession, setAuthSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState('');
 
   const [jobs, setJobs] = useState([]);
   const [drivers, setDrivers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  
+
   // THEME MANAGEMENT (Dark / Light)
   const [theme, setTheme] = useState(() => {
     try {
@@ -143,6 +86,13 @@ export default function App() {
       return 'dark';
     }
   });
+
+  useEffect(() => {
+    // Clean up legacy insecure localStorage session key if present
+    try {
+      localStorage.removeItem('aura_auth_session');
+    } catch {}
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -161,92 +111,262 @@ export default function App() {
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
-  // 1. REALTIME FIRESTORE LISTENER FOR BOOKINGS
+  // 1. FIREBASE AUTH STATE LISTENER (SINGLE SOURCE OF TRUTH)
   useEffect(() => {
-    const q = query(collection(db, "bookings"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (snapshot.empty) {
-        INITIAL_JOBS.forEach(async (job) => {
-          await setDoc(doc(db, "bookings", job.id), job);
-        });
-      } else {
-        const fetched = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
-        fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        setJobs(fetched);
+    let active = true;
+
+    const unsubscribeAuth = onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
+      if (!active) return;
+
+      if (!firebaseUser) {
+        setAuthSession(null);
+        setJobs([]);
+        setDrivers([]);
+        setAuthLoading(false);
+        return;
       }
-      setLoading(false);
-    }, (err) => {
-      console.error("Firestore bookings sync error:", err);
-      setLoading(false);
-    });
 
-    return () => unsubscribe();
-  }, []);
+      setAuthLoading(true);
+      setAuthError('');
 
-  // 2. REALTIME FIRESTORE LISTENER FOR DRIVERS FLEET
-  useEffect(() => {
-    const qDrivers = query(collection(db, "drivers"));
-    const unsubscribeDrivers = onSnapshot(qDrivers, (snapshot) => {
-      if (snapshot.empty) {
-        // Seed default drivers into Firestore if collection is empty
-        INITIAL_DRIVERS.forEach(async (drv) => {
-          await setDoc(doc(db, "drivers", drv.id), {
-            ...drv,
-            isActive: true,
-            createdAt: Date.now()
+      try {
+        // Resolve role from trusted sources ONLY:
+        // (a) Firebase Auth custom claims
+        // (b) Verified bootstrap admin email
+        // (c) Console/server-managed /dispatchers/{uid} ACL doc
+        const tokenResult = await getIdTokenResult(firebaseUser);
+        const claims = tokenResult?.claims || {};
+        const hasDispatcherClaim =
+          claims.admin === true ||
+          claims.role === 'admin' ||
+          claims.role === 'dispatcher';
+        const isBootstrapAdmin =
+          Boolean(firebaseUser.email) &&
+          firebaseUser.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL &&
+          firebaseUser.emailVerified === true;
+
+        let dispatcherProfile = null;
+        if (!hasDispatcherClaim && !isBootstrapAdmin) {
+          try {
+            const dispSnap = await getDoc(doc(db, 'dispatchers', firebaseUser.uid));
+            if (dispSnap.exists()) {
+              dispatcherProfile = dispSnap.data();
+            }
+          } catch (dispErr) {
+            // Not a dispatcher or rules denied -> continue checking driver profile
+          }
+        }
+
+        if (hasDispatcherClaim || isBootstrapAdmin || dispatcherProfile) {
+          if (!active) return;
+          setAuthSession({
+            role: 'dispatcher',
+            user: {
+              uid: firebaseUser.uid,
+              id: firebaseUser.uid,
+              name: dispatcherProfile?.name || firebaseUser.displayName || 'Aura Dispatch HQ',
+              email: firebaseUser.email || '',
+              phone: dispatcherProfile?.phone || ''
+            }
           });
+          setAuthLoading(false);
+          return;
+        }
+
+        // Otherwise resolve driver profile from /drivers/{uid}
+        const driverSnap = await getDoc(doc(db, 'drivers', firebaseUser.uid));
+        if (!active) return;
+
+        if (!driverSnap.exists()) {
+          await signOut(firebaseAuth);
+          setAuthSession(null);
+          setAuthError('Akun ini belum terdaftar sebagai Driver atau Dispatcher. Silakan hubungi Dispatcher.');
+          setAuthLoading(false);
+          return;
+        }
+
+        const driverData = driverSnap.data();
+        if (driverData.isActive === false) {
+          await signOut(firebaseAuth);
+          setAuthSession(null);
+          setAuthError(`Akun driver ${driverData.name || ''} sedang Nonaktif. Silakan hubungi Dispatcher.`);
+          setAuthLoading(false);
+          return;
+        }
+
+        setAuthSession({
+          role: 'driver',
+          user: {
+            ...driverData,
+            id: firebaseUser.uid,
+            uid: firebaseUser.uid
+          }
         });
-      } else {
-        const fetchedDrivers = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
-        // Sort by name
-        fetchedDrivers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        setDrivers(fetchedDrivers);
+        setAuthLoading(false);
+      } catch (err) {
+        console.error("Auth role resolution error:", err);
+        if (!active) return;
+        await signOut(firebaseAuth);
+        setAuthSession(null);
+        setAuthError('Gagal memverifikasi hak akses akun. Pastikan aturan Firestore & profil akun sudah aktif.');
+        setAuthLoading(false);
       }
-    }, (err) => {
-      console.error("Firestore drivers sync error:", err);
-      // Fallback to static roster if permissions/network issue
-      setDrivers(INITIAL_DRIVERS);
     });
 
-    return () => unsubscribeDrivers();
+    return () => {
+      active = false;
+      unsubscribeAuth();
+    };
   }, []);
 
-  const handleLogin = (sessionData) => {
-    setAuth(sessionData);
-    localStorage.setItem('aura_auth_session', JSON.stringify(sessionData));
-  };
+  // 2. AUTHENTICATED REALTIME FIRESTORE LISTENERS (SCOPED BY ROLE)
+  // Zero Firestore reads happen before authentication (fixes SEC-01 & SEC-06).
+  useEffect(() => {
+    if (!authSession) {
+      setJobs([]);
+      setDrivers([]);
+      return;
+    }
 
-  const handleLogout = () => {
-    setAuth(null);
-    localStorage.removeItem('aura_auth_session');
+    // DISPATCHER: Full realtime access to bookings & fleet roster
+    if (authSession.role === 'dispatcher') {
+      const qBookings = query(collection(db, 'bookings'));
+      const unsubBookings = onSnapshot(
+        qBookings,
+        (snapshot) => {
+          const fetched = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+          fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          setJobs(fetched);
+        },
+        (err) => {
+          console.error("Firestore bookings sync error:", err);
+        }
+      );
+
+      const qDrivers = query(collection(db, 'drivers'));
+      const unsubDrivers = onSnapshot(
+        qDrivers,
+        (snapshot) => {
+          const fetchedDrivers = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+          fetchedDrivers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+          setDrivers(fetchedDrivers);
+        },
+        (err) => {
+          console.error("Firestore drivers sync error:", err);
+        }
+      );
+
+      return () => {
+        unsubBookings();
+        unsubDrivers();
+      };
+    }
+
+    // DRIVER: Strict rules-compliant scoped queries (available + assignedDriverId == uid)
+    // plus live subscription to driver's own profile (auto-signout if deactivated).
+    const uid = authSession.user.uid;
+    let availableMap = new Map();
+    let assignedMap = new Map();
+
+    const syncMergedJobs = () => {
+      const merged = new Map([...availableMap, ...assignedMap]);
+      const list = Array.from(merged.values());
+      list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setJobs(list);
+    };
+
+    const qAvailable = query(collection(db, 'bookings'), where('status', '==', 'available'));
+    const unsubAvailable = onSnapshot(
+      qAvailable,
+      (snapshot) => {
+        availableMap = new Map(snapshot.docs.map((d) => [d.id, { ...d.data(), id: d.id }]));
+        syncMergedJobs();
+      },
+      (err) => {
+        console.error("Firestore available bookings sync error:", err);
+      }
+    );
+
+    const qAssigned = query(collection(db, 'bookings'), where('assignedDriverId', '==', uid));
+    const unsubAssigned = onSnapshot(
+      qAssigned,
+      (snapshot) => {
+        assignedMap = new Map(snapshot.docs.map((d) => [d.id, { ...d.data(), id: d.id }]));
+        syncMergedJobs();
+      },
+      (err) => {
+        console.error("Firestore assigned bookings sync error:", err);
+      }
+    );
+
+    const unsubSelfDriver = onSnapshot(
+      doc(db, 'drivers', uid),
+      async (snap) => {
+        if (!snap.exists() || snap.data().isActive === false) {
+          await signOut(firebaseAuth);
+          setAuthError('Status akun Anda dinonaktifkan oleh Dispatcher.');
+          return;
+        }
+        const latest = snap.data();
+        setAuthSession((prev) =>
+          prev && prev.role === 'driver'
+            ? { ...prev, user: { ...latest, id: uid, uid } }
+            : prev
+        );
+      },
+      (err) => {
+        console.error("Driver profile listener error:", err);
+      }
+    );
+
+    return () => {
+      unsubAvailable();
+      unsubAssigned();
+      unsubSelfDriver();
+    };
+  }, [authSession?.role, authSession?.user?.uid]);
+
+  const handleLogout = async () => {
+    try {
+      await signOut(firebaseAuth);
+    } catch (err) {
+      console.error("Logout error:", err);
+    }
   };
 
   const handleUpdateUser = (updatedFields) => {
-    setAuth(prev => {
+    setAuthSession((prev) => {
       if (!prev) return null;
-      const updated = {
+      return {
         ...prev,
         user: { ...prev.user, ...updatedFields }
       };
-      try {
-        localStorage.setItem('aura_auth_session', JSON.stringify(updated));
-      } catch (e) {
-        console.error(e);
-      }
-      return updated;
     });
   };
 
+  // 0. LOADING AUTH STATE
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 space-y-4">
+        <img src="/aura-logo.png" alt="PT Aura Indonesia Tour" className="h-14 w-auto object-contain animate-pulse" />
+        <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
+          <span className="w-3 h-3 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+          <span>Memverifikasi sesi keamanan...</span>
+        </div>
+      </div>
+    );
+  }
+
   // 1. NOT LOGGED IN
-  if (!auth) {
+  if (!authSession) {
     return (
       <ErrorBoundary>
-        <LoginScreen 
-          onLogin={handleLogin} 
-          drivers={drivers} 
+        <LoginScreen
+          externalError={authError}
+          onClearExternalError={() => setAuthError('')}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
@@ -255,14 +375,14 @@ export default function App() {
   }
 
   // 2. DISPATCHER DASHBOARD
-  if (auth.role === 'dispatcher') {
+  if (authSession.role === 'dispatcher') {
     return (
       <ErrorBoundary>
-        <DispatcherDashboard 
-          jobs={jobs} 
+        <DispatcherDashboard
+          jobs={jobs}
           drivers={drivers}
-          auth={auth} 
-          onLogout={handleLogout} 
+          auth={authSession}
+          onLogout={handleLogout}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
@@ -273,10 +393,10 @@ export default function App() {
   // 3. DRIVER PORTAL
   return (
     <ErrorBoundary>
-      <DriverApp 
-        jobs={jobs} 
-        auth={auth} 
-        onLogout={handleLogout} 
+      <DriverApp
+        jobs={jobs}
+        auth={authSession}
+        onLogout={handleLogout}
         onUpdateUser={handleUpdateUser}
         theme={theme}
         onToggleTheme={toggleTheme}

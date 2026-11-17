@@ -128,7 +128,6 @@ export const exportDriversToCSV = (drivers = []) => {
     'Kapasitas Kursi',
     'Plat Nomor Polisi',
     'Status Driver',
-    'PIN Akun',
     'Tanggal Terdaftar'
   ];
 
@@ -140,7 +139,6 @@ export const exportDriversToCSV = (drivers = []) => {
     `${d.capacity || '-'} Kursi`,
     d.licensePlate || '',
     d.isActive !== false ? 'Aktif' : 'Nonaktif',
-    d.pin || '',
     formatDate(d.createdAt)
   ]);
 

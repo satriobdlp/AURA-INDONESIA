@@ -30,7 +30,14 @@ import {
   Smartphone
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { db, getSecondaryAuth } from '../firebase';
+import {
+  identifierToAuthEmail,
+  validatePinOrPassword,
+  mapFirebaseAuthError,
+  MIN_PIN_LENGTH
+} from '../utils/authHelpers';
 import { playAlertChime, playNotificationChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
 import { exportBookingsToCSV, exportDriversToCSV } from '../utils/exportCsv';
 import { usePWAInstall } from '../utils/usePWAInstall';
@@ -78,10 +85,11 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   // DRIVER FLEET MANAGEMENT STATE
   const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState(null);
+  const [isSavingDriver, setIsSavingDriver] = useState(false);
   const [driverForm, setDriverForm] = useState({
     name: '',
     phone: '',
-    pin: '1234',
+    pin: '',
     vehicleType: 'Innova Reborn (7-Seater)',
     licensePlate: '',
     isActive: true
@@ -238,7 +246,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
     setDriverForm({
       name: '',
       phone: '',
-      pin: '1234',
+      pin: '',
       vehicleType: 'Innova Reborn (7-Seater)',
       licensePlate: '',
       isActive: true
@@ -251,7 +259,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
     setDriverForm({
       name: driver.name || '',
       phone: driver.phone || '',
-      pin: driver.pin || '1234',
+      pin: '',
       vehicleType: driver.vehicleType || 'Innova Reborn (7-Seater)',
       licensePlate: driver.licensePlate || '',
       isActive: driver.isActive !== false
@@ -266,37 +274,60 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       return;
     }
 
+    setIsSavingDriver(true);
     try {
       if (editingDriver) {
-        // Update existing driver
+        // Update existing driver profile in Firestore (NO plaintext PIN stored)
         const driverRef = doc(db, "drivers", editingDriver.id);
         await updateDoc(driverRef, {
-          name: driverForm.name,
-          phone: driverForm.phone,
-          pin: driverForm.pin,
+          name: driverForm.name.trim(),
+          phone: driverForm.phone.trim(),
           vehicleType: driverForm.vehicleType,
-          licensePlate: driverForm.licensePlate.toUpperCase(),
+          licensePlate: driverForm.licensePlate.trim().toUpperCase(),
           isActive: driverForm.isActive,
           updatedAt: Date.now()
         });
       } else {
-        // Create new driver
-        const newDriverId = `DRV-${Date.now().toString().slice(-4)}`;
-        await setDoc(doc(db, "drivers", newDriverId), {
-          id: newDriverId,
-          name: driverForm.name,
-          phone: driverForm.phone,
-          pin: driverForm.pin,
+        // Validate 6-digit PIN / password for Firebase Auth account provisioning
+        const pinCheck = validatePinOrPassword(driverForm.pin);
+        if (!pinCheck.valid) {
+          alert(pinCheck.error);
+          setIsSavingDriver(false);
+          return;
+        }
+
+        const authEmail = identifierToAuthEmail(driverForm.phone, 'driver');
+
+        // Provision real Firebase Auth account using secondary app so Dispatcher stays signed in
+        const secondaryAuth = getSecondaryAuth();
+        const userCred = await createUserWithEmailAndPassword(
+          secondaryAuth,
+          authEmail,
+          driverForm.pin.trim()
+        );
+        const newDriverUid = userCred.user.uid;
+        await signOut(secondaryAuth);
+
+        // Save driver profile under /drivers/{uid} WITHOUT any plaintext PIN
+        const now = Date.now();
+        await setDoc(doc(db, "drivers", newDriverUid), {
+          id: newDriverUid,
+          name: driverForm.name.trim(),
+          phone: driverForm.phone.trim(),
+          authEmail,
           vehicleType: driverForm.vehicleType,
-          licensePlate: driverForm.licensePlate.toUpperCase(),
+          licensePlate: driverForm.licensePlate.trim().toUpperCase(),
           isActive: driverForm.isActive,
-          createdAt: Date.now()
+          createdAt: now,
+          updatedAt: now
         });
       }
 
       setIsDriverModalOpen(false);
     } catch (err) {
-      alert("Gagal menyimpan data driver: " + err.message);
+      alert("Gagal menyimpan data driver: " + mapFirebaseAuthError(err));
+    } finally {
+      setIsSavingDriver(false);
     }
   };
 
@@ -1035,12 +1066,12 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                         </div>
 
                         <div>
-                          <div className="text-[10px] text-slate-500 uppercase font-bold">PIN Masuk</div>
-                          <div className="font-mono font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
-                            <Key className="w-3 h-3" />
-                            <span>{driver.pin || '1234'}</span>
+                          <div className="text-[10px] text-slate-500 uppercase font-bold">Keamanan Akun</div>
+                          <div className="font-semibold text-emerald-400 mt-0.5 flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Terenkripsi (Auth)</span>
                           </div>
-                          <div className="text-[10px] text-slate-500">ID: {driver.id}</div>
+                          <div className="text-[10px] text-slate-500 truncate" title={driver.id}>UID: {String(driver.id || '').slice(0, 10)}…</div>
                         </div>
                       </div>
                     </div>
@@ -1127,22 +1158,33 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     value={driverForm.phone}
                     onChange={(e) => setDriverForm({ ...driverForm, phone: e.target.value })}
                     required
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500"
+                    disabled={Boolean(editingDriver)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-indigo-500 disabled:opacity-60"
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-300 mb-1">4-Digit PIN *</label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    placeholder="1234"
-                    value={driverForm.pin}
-                    onChange={(e) => setDriverForm({ ...driverForm, pin: e.target.value })}
-                    required
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono tracking-widest focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                {!editingDriver ? (
+                  <div>
+                    <label className="block font-semibold text-slate-300 mb-1">PIN Awal (Min. {MIN_PIN_LENGTH} Digit) *</label>
+                    <input
+                      type="password"
+                      minLength={MIN_PIN_LENGTH}
+                      maxLength={64}
+                      placeholder="••••••"
+                      value={driverForm.pin}
+                      onChange={(e) => setDriverForm({ ...driverForm, pin: e.target.value })}
+                      required
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono tracking-widest focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-center bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
+                    <span className="text-[10px] uppercase font-bold text-emerald-400">PIN Terenkripsi</span>
+                    <span className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                      Driver mengubah PIN mandiri dari menu Ganti PIN.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -1192,9 +1234,14 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
 
               <button
                 type="submit"
-                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-indigo-600/30 transition mt-2"
+                disabled={isSavingDriver}
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg shadow-indigo-600/30 transition mt-2 disabled:opacity-50"
               >
-                {editingDriver ? 'Simpan Perubahan' : 'Daftarkan Driver'}
+                {isSavingDriver
+                  ? 'Menyimpan & Membuat Akun Auth...'
+                  : editingDriver
+                    ? 'Simpan Perubahan'
+                    : 'Daftarkan Driver'}
               </button>
             </form>
           </div>
