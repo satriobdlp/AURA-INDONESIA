@@ -26,14 +26,18 @@ import {
   AlertTriangle,
   RefreshCw,
   Download,
-  Menu
+  Menu,
+  Smartphone
 } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { playAlertChime, playNotificationChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
 import { exportBookingsToCSV, exportDriversToCSV } from '../utils/exportCsv';
+import { usePWAInstall } from '../utils/usePWAInstall';
+import PWAInstallModal from './PWAInstallModal';
 
 export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout, theme, onToggleTheme }) {
+  const { isInstallable, isStandalone, showIOSModal, setShowIOSModal, triggerInstall } = usePWAInstall();
   const [activeMainTab, setActiveMainTab] = useState('bookings'); // 'bookings' | 'drivers'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   
@@ -323,7 +327,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
       
       {/* 1. TOP HEADER */}
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-8 py-3">
-        <div className="max-w-[1600px] mx-auto flex items-center justify-between">
+        <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2">
           
           {/* Brand & Compact Badge */}
           <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0">
@@ -421,6 +425,19 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     <span>Tambah Driver</span>
                   </button>
                 </div>
+              )}
+
+              {/* Install PWA Button on Desktop */}
+              {!isStandalone && (
+                <button
+                  type="button"
+                  onClick={triggerInstall}
+                  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-750 text-emerald-400 border border-emerald-500/30 text-xs font-bold rounded-xl flex items-center gap-1.5 transition"
+                  title="Pasang Aplikasi di HP / Desktop"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Pasang PWA</span>
+                </button>
               )}
 
               {/* Theme Toggle Button */}
@@ -611,6 +628,22 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                     {theme === 'light' ? 'Mode Terang' : 'Mode Gelap'}
                   </span>
                 </button>
+
+                {!isStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsSidebarOpen(false); triggerInstall(); }}
+                    className="w-full p-2.5 rounded-xl text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-between transition active:scale-95"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-emerald-400" />
+                      <span>Pasang Aplikasi di HP / PC</span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                      PWA
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1410,6 +1443,12 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
           </div>
         </div>
       )}
+
+      {/* PWA INSTALL GUIDE MODAL (FOR IOS SAFARI) */}
+      <PWAInstallModal 
+        isOpen={showIOSModal} 
+        onClose={() => setShowIOSModal(false)} 
+      />
 
     </div>
   );

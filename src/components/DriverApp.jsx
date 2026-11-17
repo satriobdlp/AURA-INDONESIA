@@ -29,7 +29,8 @@ import {
   Menu,
   RotateCcw,
   UploadCloud,
-  ImageIcon
+  ImageIcon,
+  Smartphone
 } from 'lucide-react';
 import { 
   doc, 
@@ -39,6 +40,8 @@ import {
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 import { db, storage } from "../firebase";
 import { playNotificationChime, playSuccessChime, isSoundEnabled, setSoundEnabled } from '../utils/audio';
+import { usePWAInstall } from '../utils/usePWAInstall';
+import PWAInstallModal from './PWAInstallModal';
 
 // HELPER: EXTRACT SEAT CAPACITY FROM VEHICLE STRING
 export const getVehicleCapacity = (vehicleStr = '') => {
@@ -80,6 +83,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
   const driverCapacity = useMemo(() => getVehicleCapacity(currentDriver.vehicleType), [currentDriver]);
 
   // STATE MANAGEMENT
+  const { isInstallable, isStandalone, showIOSModal, setShowIOSModal, triggerInstall } = usePWAInstall();
   const [isOnline, setIsOnline] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('available'); // 'available' | 'rides' | 'history'
@@ -765,7 +769,7 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
       <div className="w-full max-w-md md:max-w-3xl lg:max-w-5xl bg-slate-900 min-h-screen flex flex-col relative border-x border-slate-800/80 shadow-2xl overflow-x-hidden transition-all duration-300">
 
         {/* 1. TOP HEADER */}
-        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center space-x-2 sm:space-x-2.5 min-w-0">
             <img 
               src="/aura-logo.png" 
@@ -971,6 +975,22 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
                       {theme === 'light' ? 'Mode Terang' : 'Mode Gelap'}
                     </span>
                   </button>
+
+                  {!isStandalone && (
+                    <button
+                      type="button"
+                      onClick={() => { setIsSidebarOpen(false); triggerInstall(); }}
+                      className="w-full p-2.5 rounded-xl text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-between transition active:scale-95"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Smartphone className="w-4 h-4 text-emerald-400" />
+                        <span>Pasang Aplikasi di HP</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                        PWA
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1985,6 +2005,12 @@ export default function DriverApp({ jobs, auth, onLogout, onUpdateUser, theme, o
             </div>
           </div>
         )}
+
+        {/* PWA INSTALL GUIDE MODAL (FOR IOS SAFARI) */}
+        <PWAInstallModal 
+          isOpen={showIOSModal} 
+          onClose={() => setShowIOSModal(false)} 
+        />
 
       </div>
     </div>

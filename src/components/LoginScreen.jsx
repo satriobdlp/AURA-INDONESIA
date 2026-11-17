@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Car, Shield, User, Lock, Phone, ArrowRight, Sparkles, Sun, Moon } from 'lucide-react';
+import { Car, Shield, User, Lock, Phone, ArrowRight, Sparkles, Sun, Moon, Smartphone } from 'lucide-react';
 import { DRIVER_ROSTER as FALLBACK_DRIVERS, DISPATCHER_CREDENTIALS } from '../data/drivers';
+import { usePWAInstall } from '../utils/usePWAInstall';
+import PWAInstallModal from './PWAInstallModal';
 
 export default function LoginScreen({ onLogin, drivers = [], theme, onToggleTheme }) {
+  const { isStandalone, showIOSModal, setShowIOSModal, triggerInstall } = usePWAInstall();
   const [roleTab, setRoleTab] = useState('driver'); // 'driver' | 'dispatcher'
   
   // DRIVER FORM
@@ -263,7 +266,28 @@ export default function LoginScreen({ onLogin, drivers = [], theme, onToggleThem
           </div>
         )}
 
+        {/* PWA INSTALL TRIGGER ON LOGIN */}
+        {!isStandalone && (
+          <div className="pt-3 border-t border-slate-800/80 text-center">
+            <button
+              type="button"
+              onClick={triggerInstall}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-800/90 hover:bg-slate-750 text-emerald-400 border border-emerald-500/30 text-xs font-semibold transition active:scale-95 shadow-sm"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Pasang Aplikasi di HP (PWA)</span>
+            </button>
+          </div>
+        )}
+
       </div>
+
+      {/* PWA INSTALL GUIDE MODAL (FOR IOS SAFARI) */}
+      <PWAInstallModal 
+        isOpen={showIOSModal} 
+        onClose={() => setShowIOSModal(false)} 
+      />
+
     </div>
   );
 }
