@@ -15,6 +15,9 @@ export const normalizePhone = (raw = '') => {
   if (digits.startsWith('62') && digits.length >= 10) {
     return '0' + digits.slice(2);
   }
+  if (digits.startsWith('8') && digits.length >= 9) {
+    return '0' + digits;
+  }
   return digits;
 };
 

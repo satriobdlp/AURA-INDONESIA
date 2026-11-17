@@ -10,6 +10,7 @@ import {
   CheckCircle, 
   AlertCircle, 
   Eye, 
+  EyeOff,
   LogOut, 
   Search, 
   X, 
@@ -86,6 +87,7 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
   const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState(null);
   const [isSavingDriver, setIsSavingDriver] = useState(false);
+  const [showNewDriverPin, setShowNewDriverPin] = useState(true);
   const [driverForm, setDriverForm] = useState({
     name: '',
     phone: '',
@@ -1166,16 +1168,27 @@ export default function DispatcherDashboard({ jobs, drivers = [], auth, onLogout
                 {!editingDriver ? (
                   <div>
                     <label className="block font-semibold text-slate-300 mb-1">PIN Awal (Min. {MIN_PIN_LENGTH} Digit) *</label>
-                    <input
-                      type="password"
-                      minLength={MIN_PIN_LENGTH}
-                      maxLength={64}
-                      placeholder="••••••"
-                      value={driverForm.pin}
-                      onChange={(e) => setDriverForm({ ...driverForm, pin: e.target.value })}
-                      required
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono tracking-widest focus:outline-none focus:border-indigo-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showNewDriverPin ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        minLength={MIN_PIN_LENGTH}
+                        maxLength={64}
+                        placeholder="Contoh: 123456"
+                        value={driverForm.pin}
+                        onChange={(e) => setDriverForm({ ...driverForm, pin: e.target.value })}
+                        required
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3 pr-9 py-2 text-white font-mono tracking-widest focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewDriverPin((v) => !v)}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-200 transition"
+                        title={showNewDriverPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                      >
+                        {showNewDriverPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex flex-col justify-center bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">

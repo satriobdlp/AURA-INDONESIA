@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Shield, User, Lock, Phone, ArrowRight, Sun, Moon, Smartphone, ShieldCheck } from 'lucide-react';
+import { Shield, User, Lock, Phone, ArrowRight, Sun, Moon, Smartphone, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
 import {
@@ -22,6 +22,9 @@ export default function LoginScreen({ externalError = '', onClearExternalError, 
   // DISPATCHER FORM (Phone or Admin Email + 6-digit PIN/Password)
   const [dispatcherIdentifier, setDispatcherIdentifier] = useState('');
   const [dispatcherPin, setDispatcherPin] = useState('');
+
+  const [showDriverPin, setShowDriverPin] = useState(false);
+  const [showDispatcherPin, setShowDispatcherPin] = useState(false);
 
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -179,8 +182,8 @@ export default function LoginScreen({ externalError = '', onClearExternalError, 
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
-                  type="password"
-                  autoComplete="current-password"
+                  type={showDriverPin ? 'text' : 'password'}
+                  autoComplete="off"
                   minLength={MIN_PIN_LENGTH}
                   maxLength={64}
                   placeholder="••••••"
@@ -188,8 +191,16 @@ export default function LoginScreen({ externalError = '', onClearExternalError, 
                   onChange={(e) => setDriverPin(e.target.value)}
                   required
                   disabled={isSubmitting}
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white tracking-widest placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition disabled:opacity-60"
+                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white tracking-widest placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition disabled:opacity-60"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowDriverPin((v) => !v)}
+                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-200 transition"
+                  aria-label={showDriverPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                >
+                  {showDriverPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               <p className="text-[10px] text-slate-500 mt-1">
                 Gunakan nomor HP & PIN 6-digit yang didaftarkan oleh Dispatcher.
@@ -236,7 +247,7 @@ export default function LoginScreen({ externalError = '', onClearExternalError, 
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
-                  type="password"
+                  type={showDispatcherPin ? 'text' : 'password'}
                   autoComplete="current-password"
                   minLength={MIN_PIN_LENGTH}
                   maxLength={64}
@@ -245,8 +256,16 @@ export default function LoginScreen({ externalError = '', onClearExternalError, 
                   onChange={(e) => setDispatcherPin(e.target.value)}
                   required
                   disabled={isSubmitting}
-                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white tracking-widest placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition disabled:opacity-60"
+                  className="w-full bg-slate-950 border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-sm text-white tracking-widest placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition disabled:opacity-60"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowDispatcherPin((v) => !v)}
+                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-200 transition"
+                  aria-label={showDispatcherPin ? 'Sembunyikan Password' : 'Tampilkan Password'}
+                >
+                  {showDispatcherPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               <p className="text-[10px] text-slate-500 mt-1">
                 Dilindungi autentikasi server Firebase dengan verifikasi peran Dispatcher.
